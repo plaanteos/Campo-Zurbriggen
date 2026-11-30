@@ -1,0 +1,198 @@
+# Agrogestión — Manual de usuario
+
+Agrogestión es el sistema de gestión del establecimiento. Reúne en un solo lugar los campos y lotes, los servicios, las cosechas, el stock, los remitos, las facturas, los pagos, los cheques y las cuentas corrientes.
+
+## 1. Cómo ingresar
+
+1. Abrí la dirección del sistema en el navegador (Chrome, Edge o Firefox).
+2. Escribí tu **correo** y tu **contraseña**.
+3. Podés tocar el ícono del ojo para ver la contraseña mientras la escribís.
+4. Tocá **Ingresar**.
+
+Para salir, usá el botón **Cerrar sesión** (ícono de salida) al pie del menú lateral. La sesión también se cierra sola cuando vence; en ese caso hay que volver a ingresar.
+
+Si aparece **"Credenciales inválidas"**, revisá el correo y la contraseña. Si aparece **"No se pudo conectar con el servidor"**, revisá tu conexión a internet y probá de nuevo en unos minutos.
+
+### Roles
+
+| Rol | Qué puede ver |
+|---|---|
+| **Administrador** | Todas las secciones. |
+| **Encargado** | Inicio, Campos y campañas, Servicios, Cosechas y entregas, Inventario de insumos, Stock de cereal y Remitos. |
+
+Las secciones de Facturación, Procesar documentos, Pagos, Cheques, Cuentas corrientes, Informes y Usuarios son solo para el Administrador.
+
+## 2. Cómo está organizada la pantalla
+
+- **Menú lateral (izquierda):** agrupa las secciones en General, Operaciones, Stock, Administración, Finanzas y Sistema. El botón de las tres rayas lo achica. En el celular se abre desde ese mismo botón.
+- **Barra superior:** muestra dónde estás, el buscador, las notificaciones y tu usuario.
+- **Notificaciones (campana):** recuerdan revisar los vencimientos y el control de stock.
+- **Botón principal de cada sección:** arriba a la derecha (por ejemplo "Nuevo remito"). Abre un formulario.
+
+En los formularios, los campos marcados con **\*** son obligatorios. Si falta alguno o hay un dato inválido, el sistema lo avisa y no guarda.
+
+## 3. Inicio
+
+Es el resumen general. Muestra los indicadores principales (cobranzas y pagos del mes, saldos a cobrar y a pagar, comprobantes vencidos), las alertas y atajos para ir directo a las tareas más comunes. Usalo al comenzar el día para ver qué requiere atención.
+
+## 4. Campos y campañas
+
+Sirve para administrar los establecimientos, sus lotes y las campañas agrícolas.
+
+- **Nuevo campo:** completá nombre, localidad y hectáreas.
+- **Asociar lote:** dentro de un campo, cargá nombre, superficie en hectáreas y, opcionalmente, campaña, cultivo y hectáreas sembradas.
+- **Nueva campaña:** indicá el nombre (por ejemplo, 2026/2027).
+
+Los lotes y las campañas se usan después en servicios y cosechas.
+
+## 5. Servicios agropecuarios
+
+Registra las labores realizadas, propias o contratadas (siembra, fumigación, cosecha, etc.).
+
+1. Tocá **Nuevo servicio**.
+2. Completá fecha, labor, tipo, estado y costo.
+3. Si corresponde, elegí el campo/lote y el proveedor, y agregá observaciones.
+
+## 6. Cosechas y entregas
+
+Seguimiento de los camiones con cereal.
+
+1. Tocá **Registrar carga**.
+2. Completá fecha, campo/lote, patente del camión, kilogramos y estado.
+3. Opcionalmente, indicá el transportista y el destino.
+4. Cuando el camión llega, tocá **Entregar** en su fila.
+
+Para consultar una cosecha completa (por ejemplo, **Trigo 2024/2025**):
+
+- Elegí la **Campaña** y el **Cultivo** en los filtros. La tabla muestra todos los camiones con su patente, transportista, kilos, destino y estado.
+- Arriba se ven el **total cosechado**, los **camiones distintos**, la **superficie sembrada** y el **rendimiento (kg/ha)** del filtro elegido.
+- **Exportar a Excel (CSV)** descarga el listado filtrado.
+
+El lote debe estar asociado a esa campaña y a ese cultivo en *Campos y campañas*.
+
+## 7. Inventario de insumos
+
+Controla semillas, agroquímicos, fertilizantes y otros insumos.
+
+- **Nuevo insumo:** nombre, categoría y unidad de medida.
+- **Registrar movimiento:** en cada insumo, cargá fecha, tipo (entrada o salida), cantidad, depósito y una referencia opcional.
+- **Historial de movimientos:** muestra todas las entradas y salidas del insumo.
+
+Los insumos marcados para reposición necesitan compra.
+
+## 8. Stock de cereal
+
+Controla los kilogramos de cada cultivo.
+
+1. Tocá **Registrar movimiento**.
+2. Completá fecha, cultivo, tipo (entrada o salida), kilogramos y observaciones.
+
+## 9. Remitos
+
+Comprobantes de compra, entrega y traslado.
+
+1. Tocá **Nuevo remito**.
+2. Completá tipo, número, fecha, proveedor o destino e importe.
+
+El número se ordena solo con el formato `0000-00000000`. Un remito queda **pendiente de factura** hasta que se lo incluye en una factura.
+
+## 10. Facturación *(Administrador)*
+
+Gestiona los comprobantes recibidos (compras) y emitidos (ventas).
+
+1. Tocá **Nueva factura**.
+2. Elegí la **dirección** (recibida o emitida), la **clase**, el **tipo**, el punto de venta, el número y la fecha.
+3. Indicá el vencimiento (opcional) y el proveedor o cliente.
+4. Los remitos pendientes de ese tercero aparecen para tildar: el **neto** sale de la suma de los seleccionados.
+5. El **IVA (21 %)** se calcula solo para facturas tipo A. El **total** se calcula automáticamente.
+
+Estados de una factura: **pendiente**, **parcial** (con pagos incompletos) y **pagada**. En el listado podés filtrar y navegar por páginas.
+
+## 11. Procesar documentos *(Administrador)*
+
+Permite cargar el PDF de un remito o factura y cargar sus datos con menos escritura.
+
+1. Arrastrá el PDF a la zona indicada o elegí el archivo.
+2. El sistema lee el texto. Si el PDF es una imagen escaneada, usa reconocimiento de texto (OCR) en español, lo que puede demorar unos segundos.
+3. Se muestran una vista previa y los datos detectados: número, fecha, tipo de factura, importe total y CUIT.
+4. **Revisá todo con atención**: los datos pueden tener errores.
+5. Elegí si es **remito** o **factura**, marcá la casilla de confirmación y continuá.
+6. Se abre el formulario correspondiente con los datos precargados. Completá lo que falte (tipo, dirección y tercero) y guardá.
+
+Importante:
+- El PDF **no se envía a ningún servidor**: se procesa en tu computadora. Solo se guardan los datos que confirmás.
+- Límites: hasta **15 MB** y **20 páginas**. No se aceptan PDF protegidos con contraseña ni archivos que no sean PDF.
+- Si el número ya existe, el sistema avisa y no lo duplica.
+- En facturas, se avisa si el total calculado no coincide con el del PDF.
+
+## 12. Pagos y cobranzas *(Administrador)*
+
+Registra pagos emitidos y cobranzas recibidas.
+
+1. Tocá **Registrar operación**.
+2. Elegí el **sentido** (pago o cobro), el tercero, la fecha y el medio (efectivo, transferencia, cheque, etc.).
+3. Seleccioná las facturas a las que se aplica el pago. El monto total se suma solo.
+4. Si el medio es cheque, cargá banco, número, importe, librador y las fechas de emisión y pago.
+
+El número de operación se genera solo (**OP-** para pagos emitidos y **RC-** para recibos de cobranza). Las facturas cambian de estado según lo pagado.
+
+## 13. Gestión de cheques *(Administrador)*
+
+Controla la cartera y los vencimientos de cheques propios y de terceros.
+
+- **Registrar cheque:** tipo, banco, número, importe, fechas de emisión y de pago, librador y su CUIT.
+- Estados: **en cartera**, **depositado** y **cobrado**.
+
+## 14. Cuentas corrientes *(Administrador)*
+
+Muestra el saldo y los movimientos de cada cliente o proveedor.
+
+- Elegí un tercero para ver su detalle.
+- **Registrar pago:** carga un pago o cobro desde acá.
+- **Exportar extracto:** descarga el detalle de movimientos.
+
+## 15. Informes y reportes *(Administrador)*
+
+Muestra el resumen del mes: cobranzas, pagos, saldo a cobrar y saldo a pagar, con la cantidad de comprobantes vencidos. La exportación de informes aún no está disponible.
+
+## 16. Usuarios y permisos *(Administrador)*
+
+- **Nuevo usuario:** nombre y apellido, correo, rol (Administrador o Encargado) y clave inicial.
+- Podés **activar o desactivar** un usuario. Un usuario desactivado no puede ingresar.
+
+Recomendaciones: dale a cada persona su propio usuario, usá claves largas (mínimo 12 caracteres) y desactivá a quien ya no trabaje en el establecimiento.
+
+## 17. Ayuda
+
+Dentro del sistema, la sección **Ayuda** (grupo Sistema, visible para todos los roles) explica qué hay en cada sección y cómo gestionarla, con botones para ir directo a cada una.
+
+## 18. Flujo recomendado de trabajo
+
+1. Cargar campos, lotes y campañas (una sola vez).
+2. Registrar la actividad diaria: servicios, cargas y movimientos de stock.
+3. Cargar los **remitos** a medida que llegan.
+4. Emitir o registrar la **factura** incluyendo los remitos pendientes.
+5. Registrar el **pago o cobro** aplicado a la factura.
+6. Seguir los **cheques** en cartera hasta su cobro.
+7. Consultar la **cuenta corriente** y el **Inicio** para ver saldos y vencimientos.
+
+## 18. Preguntas frecuentes
+
+**Me dice "Credenciales inválidas".** Verificá correo y contraseña (cuidado con mayúsculas). Si no la recordás, pedile al Administrador que te cree un usuario o una clave nueva.
+
+**No veo algunas secciones.** Tu usuario tiene rol Encargado; esas secciones son solo para el Administrador.
+
+**Me pidió ingresar de nuevo.** La sesión venció por seguridad. Volvé a ingresar.
+
+**El PDF no se puede leer.** Debe ser PDF, no estar protegido con contraseña, pesar hasta 15 MB y tener hasta 20 páginas. Si el escaneo es de mala calidad, cargá el comprobante manualmente.
+
+**Me equivoqué en un dato.** Contactá al Administrador para corregirlo.
+
+**No se pudo conectar con el servidor.** Revisá tu internet y volvé a intentar. Si persiste, avisá al soporte.
+
+## 19. Buenas prácticas
+
+- Cargá los comprobantes el mismo día para no perder información.
+- Revisá siempre los datos leídos de un PDF antes de confirmar.
+- No compartas tu usuario ni tu contraseña.
+- Cerrá sesión al usar una computadora compartida.

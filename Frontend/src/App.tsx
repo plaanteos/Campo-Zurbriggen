@@ -16,6 +16,7 @@ import { Cosechas } from "./pages/Cosechas"
 import { Inventario } from "./pages/Inventario"
 import { Documentos } from "./pages/Documentos"
 import { Informes } from "./pages/Informes"
+import { Ayuda } from "./pages/Ayuda"
 
 type NavItem = { id: string; label: string; icon: IconName; group: string; adminOnly?: boolean }
 
@@ -34,6 +35,7 @@ const navItems: NavItem[] = [
   { id: "cuentas", label: "Cuentas corrientes", icon: "ledger", group: "FINANZAS", adminOnly: true },
   { id: "informes", label: "Informes y reportes", icon: "chart", group: "SISTEMA", adminOnly: true },
   { id: "usuarios", label: "Usuarios y permisos", icon: "users", group: "SISTEMA", adminOnly: true },
+  { id: "ayuda", label: "Ayuda", icon: "eye", group: "SISTEMA" },
 ]
 
 const iniciales = (nombre: string) =>
@@ -124,6 +126,8 @@ export default function App() {
         return <Informes />
       case "usuarios":
         return <Usuarios />
+      case "ayuda":
+        return <Ayuda rol={sesion.rol} onNavigate={navigate} />
       default:
         return <Dashboard onNavigate={navigate} nombre={sesion.nombre} rol={sesion.rol} />
     }

@@ -765,3 +765,5 @@ select.selectlike { height:33px; border:1px solid #d9ded9; background:#fff; padd
 .clickable-row:hover, .clickable-row:focus { background:#f3f7f3; outline:0 }
 .panel-title { margin:0; padding:13px 15px 4px; font-size:12px; color:#26372d }
 .content > .table-panel + .table-panel { margin-top:14px }
+
+.form-ok { margin-top:14px; background:#eef6ef; border:1px solid #c9dfcc; color:#2f6a3b; font-size:10.5px; padding:9px 11px }

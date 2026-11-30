@@ -1,8 +1,9 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
 import { D } from "../lib/dinero.js";
 import { authorize } from "../middleware/auth.js";
+import { HttpError } from "../lib/errors.js";
 
 const router = Router();
 
@@ -20,7 +21,11 @@ const loteSchema = z.object({
 });
 
 const campaniaSchema = z.object({
-  nombre: z.string().min(1),
+  nombre: z
+    .string()
+    .trim()
+    .regex(/^\d{4}\/\d{4}$/, "Usá el formato 2024/2025")
+    .refine((n) => Number(n.slice(5)) === Number(n.slice(0, 4)) + 1, "La campaña debe abarcar dos años consecutivos"),
 });
 
 const asociarSchema = z.object({
@@ -103,11 +108,18 @@ router.get("/lotes-campania", async (_req, res) => {
 
 router.post("/lotes/:id/campanias", async (req, res) => {
   const d = asociarSchema.parse(req.body);
+  const previa = await prisma.loteCampania.findUnique({
+    where: { loteId_campaniaId: { loteId: String(req.params.id), campaniaId: d.campaniaId } },
+    include: { _count: { select: { cargas: true } } },
+  });
+  if (previa && previa.cultivo !== d.cultivo && previa._count.cargas > 0) {
+    throw new HttpError(409, "Ese lote ya tiene camiones cargados con otro cultivo en esa campaña");
+  }
   const fila = await prisma.loteCampania.upsert({
-    where: { loteId_campaniaId: { loteId: req.params.id, campaniaId: d.campaniaId } },
+    where: { loteId_campaniaId: { loteId: String(req.params.id), campaniaId: d.campaniaId } },
     update: { cultivo: d.cultivo, sembradoHa: D(d.sembradoHa.toFixed(2)), fechaSiembra: d.fechaSiembra },
     create: {
-      loteId: req.params.id,
+      loteId: String(req.params.id),
       campaniaId: d.campaniaId,
       cultivo: d.cultivo,
       sembradoHa: D(d.sembradoHa.toFixed(2)),
@@ -119,6 +131,22 @@ router.post("/lotes/:id/campanias", async (req, res) => {
     data: { usuarioId: req.usuario!.id, accion: "CREAR", entidad: "LoteCampania", entidadId: fila.id },
   });
   res.status(201).json(fila);
+});
+
+router.delete("/lotes-campania/:id", authorize("ADMIN"), async (req, res) => {
+  const fila = await prisma.loteCampania.findUnique({
+    where: { id: String(req.params.id) },
+    include: { _count: { select: { cargas: true, servicios: true } } },
+  });
+  if (!fila) throw new HttpError(404, "Siembra no encontrada");
+  if (fila._count.cargas > 0 || fila._count.servicios > 0) {
+    throw new HttpError(409, "No se puede quitar: ya tiene cargas o servicios registrados");
+  }
+  await prisma.loteCampania.delete({ where: { id: fila.id } });
+  await prisma.auditoria.create({
+    data: { usuarioId: req.usuario!.id, accion: "ELIMINAR", entidad: "LoteCampania", entidadId: fila.id },
+  });
+  res.status(204).end();
 });
 
 export default router;

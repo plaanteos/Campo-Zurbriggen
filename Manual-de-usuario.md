@@ -41,7 +41,8 @@ Sirve para administrar los establecimientos, sus lotes y las campañas agrícola
 
 - **Nuevo campo:** completá nombre, localidad y hectáreas.
 - **Asociar lote:** dentro de un campo, cargá nombre, superficie en hectáreas y, opcionalmente, campaña, cultivo y hectáreas sembradas.
-- **Nueva campaña:** indicá el nombre (por ejemplo, 2026/2027).
+- **Nueva campaña:** escribila como `2024/2025` (podés cargar campañas anteriores).
+- **Asignar / Cambiar cultivo:** en cada lote, define qué se sembró en la campaña elegida.
 
 Los lotes y las campañas se usan después en servicios y cosechas.
 
@@ -55,20 +56,20 @@ Registra las labores realizadas, propias o contratadas (siembra, fumigación, co
 
 ## 6. Cosechas y entregas
 
-Seguimiento de los camiones con cereal.
+Una **cosecha** es un cultivo de una campaña (por ejemplo, Trigo 2024/2025). Cada cosecha puede tener todos los camiones que hagan falta.
 
-1. Tocá **Registrar carga**.
-2. Completá fecha, campo/lote, patente del camión, kilogramos y estado.
-3. Opcionalmente, indicá el transportista y el destino.
-4. Cuando el camión llega, tocá **Entregar** en su fila.
+1. **Nueva campaña:** si la campaña no existe (también sirve para campañas anteriores), escribila como `2023/2024`.
+2. **Nueva cosecha:** elegí campaña, cultivo, campo, lote y hectáreas sembradas. Repetí para agregar más lotes a la misma cosecha.
+3. **Registrar camión:** completá fecha, patente, kilogramos, estado y, si querés, transportista y destino. Con **Guardar y cargar otro camión** cargás varios seguidos.
+4. Cuando el camión llega, tocá **Entregar**: los kilos pasan al stock de cereal.
 
-Para consultar una cosecha completa (por ejemplo, **Trigo 2024/2025**):
+Para consultar una cosecha completa:
 
-- La pantalla lista una cosecha por cultivo y campaña; podés cargar tantos camiones como necesites en cada una.
+- La pantalla lista una cosecha por cultivo y campaña, con un filtro por campaña.
 - Tocá una cosecha para ver su detalle: total, camiones distintos, superficie y rendimiento (kg/ha), y las tablas **Por lote**, **Por camión**, **Por destino** y **Todos los viajes** (con patente, transportista, kilos y estado).
 - **Exportar a Excel (CSV)** descarga todos los viajes de esa cosecha.
 
-El lote debe estar asociado a esa campaña y a ese cultivo en *Campos y campañas*.
+Notas: la patente se acepta con o sin espacios; un lote tiene un solo cultivo por campaña; el Administrador puede eliminar un viaje cargado por error o quitar un lote sin camiones.
 
 ## 7. Inventario de insumos
 

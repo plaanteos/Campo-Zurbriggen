@@ -1,4 +1,4 @@
-import { Router } from "express";
+﻿import { Router } from "express";
 import { Prisma, type Cultivo } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma.js";
@@ -10,10 +10,15 @@ const router = Router();
 
 router.use(authorize("ADMIN", "ENCARGADO"));
 
+const patenteSchema = z
+  .string()
+  .transform((p) => p.toUpperCase().replace(/[\s-]/g, ""))
+  .pipe(z.string().regex(/^[A-Z0-9]{6,7}$/, "Patente inválida (ej. AC482QZ o ABC123)"));
+
 const cargaSchema = z.object({
   fecha: z.coerce.date(),
   loteCampaniaId: z.string().min(1),
-  patente: z.string().min(3),
+  patente: patenteSchema,
   transportistaId: z.string().min(1).optional(),
   destinoId: z.string().min(1).optional(),
   kg: montoSchema,
@@ -60,9 +65,9 @@ router.post("/", async (req, res) => {
     if (!loteCampania) throw new HttpError(404, "Lote/campaña no encontrado");
 
     const camion = await tx.camion.upsert({
-      where: { patente: d.patente.toUpperCase() },
+      where: { patente: d.patente },
       update: {},
-      create: { patente: d.patente.toUpperCase() },
+      create: { patente: d.patente },
     });
 
     const creada = await tx.cargaCosecha.create({
@@ -111,6 +116,19 @@ router.patch("/:id/entregar", async (req, res) => {
     return actualizada;
   });
   res.json(carga);
+});
+
+router.delete("/:id", authorize("ADMIN"), async (req, res) => {
+  await prisma.$transaction(async (tx) => {
+    const actual = await tx.cargaCosecha.findUnique({ where: { id: String(req.params.id) } });
+    if (!actual) throw new HttpError(404, "Carga no encontrada");
+    await tx.movimientoCereal.deleteMany({ where: { cargaId: actual.id } });
+    await tx.cargaCosecha.delete({ where: { id: actual.id } });
+    await tx.auditoria.create({
+      data: { usuarioId: req.usuario!.id, accion: "ELIMINAR", entidad: "CargaCosecha", entidadId: actual.id },
+    });
+  });
+  res.status(204).end();
 });
 
 export default router;

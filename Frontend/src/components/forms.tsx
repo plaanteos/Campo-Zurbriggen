@@ -3,7 +3,7 @@ import { ApiError, apiPatch, apiPost } from "../lib/api"
 import { ETIQUETA_CULTIVO, fechaInput, num } from "../lib/format"
 import { useApiData } from "../lib/useApiData"
 import type { DatosDocumento } from "../lib/documento"
-import type { Campania, Factura, LoteCampania, Tercero } from "../lib/types"
+import type { Campania, Establecimiento, Factura, LoteCampania, Tercero } from "../lib/types"
 import { FormError, Modal } from "./Modal"
 import { Button } from "./ui"
 
@@ -847,10 +847,20 @@ export function ServicioForm({ onDone, onClose }: { onDone: () => void; onClose:
   )
 }
 
-export function CosechaForm({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+export function CosechaForm({
+  onDone,
+  onClose,
+  cosecha,
+}: {
+  onDone: () => void
+  onClose: () => void
+  cosecha?: { campania: string; cultivo: string }
+}) {
   const lotes = useApiData<LoteCampania[]>("/campos/lotes-campania")
   const terceros = useApiData<Tercero[]>("/terceros")
   const [fecha, setFecha] = useState(hoy())
+  const [campania, setCampania] = useState(cosecha?.campania ?? "")
+  const [cultivo, setCultivo] = useState(cosecha?.cultivo ?? "")
   const [loteCampaniaId, setLoteCampaniaId] = useState("")
   const [patente, setPatente] = useState("")
   const [kgCarga, setKgCarga] = useState("")
@@ -858,23 +868,50 @@ export function CosechaForm({ onDone, onClose }: { onDone: () => void; onClose: 
   const [destinoId, setDestinoId] = useState("")
   const [estado, setEstado] = useState("EN_TRANSITO")
   const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const [otro, setOtro] = useState(false)
+  const [hubo, setHubo] = useState(false)
+
+  const todas = lotes.data ?? []
+  const campanias = [...new Set(todas.map((l) => l.campania.nombre))].sort().reverse()
+  const cultivos = [...new Set(todas.filter((l) => l.campania.nombre === campania).map((l) => l.cultivo))]
+  const lotesDisponibles = todas.filter((l) => l.campania.nombre === campania && l.cultivo === cultivo)
+  const lotePorDefecto = lotesDisponibles.length === 1 ? lotesDisponibles[0].id : ""
+  const loteElegido = loteCampaniaId || lotePorDefecto
+  const patenteNormalizada = patente.toUpperCase().replace(/[\s-]/g, "")
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
-    setGuardando(true)
     setError(null)
+    setAviso(null)
+    if (!/^[A-Z0-9]{6,7}$/.test(patenteNormalizada)) {
+      setError("La patente debe tener 6 o 7 letras y números (ej. AC 482 QZ o ABC 123)")
+      return
+    }
+    if (!(num(limpiarMonto(kgCarga)) > 0)) {
+      setError("Los kilogramos deben ser mayores a cero")
+      return
+    }
+    setGuardando(true)
     try {
       await apiPost("/cosechas", {
         fecha,
-        loteCampaniaId,
-        patente,
+        loteCampaniaId: loteElegido,
+        patente: patenteNormalizada,
         kg: dec(limpiarMonto(kgCarga)),
         transportistaId: transportistaId || undefined,
         destinoId: destinoId || undefined,
         estado,
       })
-      onDone()
+      if (otro) {
+        setAviso(`Camión ${patenteNormalizada} registrado. Cargá el siguiente.`)
+        setPatente("")
+        setKgCarga("")
+        setHubo(true)
+      } else {
+        onDone()
+      }
     } catch (err) {
       setError(errorDe(err))
     } finally {
@@ -883,24 +920,101 @@ export function CosechaForm({ onDone, onClose }: { onDone: () => void; onClose: 
   }
 
   return (
-    <Modal title="Registrar carga" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} />}>
+    <Modal
+      title="Registrar camión"
+      onClose={hubo ? onDone : onClose}
+      footer={
+        <>
+          <span>* Campos obligatorios</span>
+          <div>
+            <Button variant="secondary" onClick={hubo ? onDone : onClose}>
+              {hubo ? "Terminar" : "Cancelar"}
+            </Button>
+            <Button
+              variant="secondary"
+              type="submit"
+              form="campo-form"
+              disabled={guardando || !loteElegido}
+              onClick={() => setOtro(true)}
+            >
+              Guardar y cargar otro camión
+            </Button>
+            <Button type="submit" form="campo-form" disabled={guardando || !loteElegido} onClick={() => setOtro(false)}>
+              {guardando ? "Guardando..." : "Guardar registro"}
+            </Button>
+          </div>
+        </>
+      }
+    >
       <form id="campo-form" className="form-section" onSubmit={guardar}>
-        <h3>Datos de la carga</h3>
+        <h3>Cosecha</h3>
+        <div className="form-grid">
+          <label>
+            Campaña *
+            <select
+              value={campania}
+              disabled={Boolean(cosecha)}
+              onChange={(e) => {
+                setCampania(e.target.value)
+                setCultivo("")
+                setLoteCampaniaId("")
+              }}
+              required
+            >
+              <option value="">Seleccionar</option>
+              {campanias.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Cultivo *
+            <select
+              value={cultivo}
+              disabled={Boolean(cosecha) || !campania}
+              onChange={(e) => {
+                setCultivo(e.target.value)
+                setLoteCampaniaId("")
+              }}
+              required
+            >
+              <option value="">Seleccionar</option>
+              {cultivos.map((c) => (
+                <option key={c} value={c}>
+                  {ETIQUETA_CULTIVO[c] ?? c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="full">
+            Campo / lote de origen *
+            <select
+              value={loteElegido}
+              onChange={(e) => setLoteCampaniaId(e.target.value)}
+              disabled={!cultivo}
+              required
+            >
+              <option value="">Seleccionar</option>
+              {lotesDisponibles.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.lote.establecimiento.nombre} · {l.lote.nombre} ({num(l.sembradoHa)} ha)
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {!lotes.loading && todas.length === 0 && (
+          <p className="hint">
+            Todavía no hay cosechas. Primero creá una con «Nueva cosecha» (elegís campaña, cultivo y lote).
+          </p>
+        )}
+        <h3>Datos del camión</h3>
         <div className="form-grid">
           <label>
             Fecha *
             <input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} required />
-          </label>
-          <label>
-            Campo / lote *
-            <select value={loteCampaniaId} onChange={(e) => setLoteCampaniaId(e.target.value)} required>
-              <option value="">Seleccionar</option>
-              {lotes.data?.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.lote.establecimiento.nombre} · {l.lote.nombre} · {ETIQUETA_CULTIVO[l.cultivo]}
-                </option>
-              ))}
-            </select>
           </label>
           <label>
             Patente del camión *
@@ -914,6 +1028,13 @@ export function CosechaForm({ onDone, onClose }: { onDone: () => void; onClose: 
           <label>
             Kilogramos *
             <input value={kgCarga} onChange={(e) => setKgCarga(e.target.value)} required />
+          </label>
+          <label>
+            Estado *
+            <select value={estado} onChange={(e) => setEstado(e.target.value)}>
+              <option value="EN_TRANSITO">En tránsito</option>
+              <option value="ENTREGADA">Entregada</option>
+            </select>
           </label>
           <label>
             Transportista
@@ -937,14 +1058,163 @@ export function CosechaForm({ onDone, onClose }: { onDone: () => void; onClose: 
               ))}
             </select>
           </label>
+        </div>
+        {aviso && <p className="form-ok">{aviso}</p>}
+        <FormError error={error} />
+      </form>
+    </Modal>
+  )
+}
+
+export function SiembraForm({
+  onDone,
+  onClose,
+  inicial,
+}: {
+  onDone: () => void
+  onClose: () => void
+  inicial?: { campania?: string; cultivo?: string; loteId?: string }
+}) {
+  const campanias = useApiData<Campania[]>("/campos/campanias")
+  const campos = useApiData<Establecimiento[]>("/campos/establecimientos")
+  const [campaniaId, setCampaniaId] = useState("")
+  const [campaniaNueva, setCampaniaNueva] = useState("")
+  const [cultivo, setCultivo] = useState(inicial?.cultivo ?? "TRIGO")
+  const [campoId, setCampoId] = useState("")
+  const [loteId, setLoteId] = useState(inicial?.loteId ?? "")
+  const [sembradoHa, setSembradoHa] = useState("")
+  const [fechaSiembra, setFechaSiembra] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  const lista = campos.data ?? []
+  const campoActual =
+    lista.find((c) => c.id === campoId) ?? lista.find((c) => c.lotes.some((l) => l.id === inicial?.loteId))
+  const lotes = campoActual?.lotes ?? []
+  const lote = lotes.find((l) => l.id === loteId)
+  const campaniaInicial = campanias.data?.find((c) => c.nombre === inicial?.campania)?.id ?? ""
+  const campaniaElegida = campaniaId || campaniaInicial
+
+  const guardar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    const ha = num(limpiarMonto(sembradoHa || String(lote?.hectareas ?? "")))
+    if (lote && ha > num(lote.hectareas)) {
+      setError(`Las hectáreas sembradas no pueden superar la superficie del lote (${num(lote.hectareas)} ha)`)
+      return
+    }
+    setGuardando(true)
+    try {
+      let cid = campaniaElegida
+      if (cid === "__nueva") {
+        const c = await apiPost<{ id: string }>("/campos/campanias", { nombre: campaniaNueva.trim() })
+        cid = c.id
+      }
+      await apiPost(`/campos/lotes/${loteId}/campanias`, {
+        campaniaId: cid,
+        cultivo,
+        sembradoHa: dec(ha),
+        fechaSiembra: fechaSiembra || undefined,
+      })
+      onDone()
+    } catch (err) {
+      setError(errorDe(err))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <Modal title="Nueva cosecha" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} disabled={!loteId} />}>
+      <form id="campo-form" className="form-section" onSubmit={guardar}>
+        <h3>Campaña y cultivo</h3>
+        <div className="form-grid">
           <label>
-            Estado *
-            <select value={estado} onChange={(e) => setEstado(e.target.value)}>
-              <option value="EN_TRANSITO">En tránsito</option>
-              <option value="ENTREGADA">Entregada</option>
+            Campaña *
+            <select value={campaniaElegida} onChange={(e) => setCampaniaId(e.target.value)} required>
+              <option value="">Seleccionar</option>
+              {campanias.data?.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))}
+              <option value="__nueva">+ Crear campaña nueva…</option>
+            </select>
+          </label>
+          {campaniaElegida === "__nueva" ? (
+            <label>
+              Nombre de la campaña *
+              <input
+                placeholder="2023/2024"
+                pattern="\d{4}/\d{4}"
+                title="Formato 2023/2024"
+                value={campaniaNueva}
+                onChange={(e) => setCampaniaNueva(e.target.value)}
+                required
+              />
+            </label>
+          ) : (
+            <span />
+          )}
+          <label>
+            Cultivo *
+            <select value={cultivo} onChange={(e) => setCultivo(e.target.value)} required>
+              {Object.entries(ETIQUETA_CULTIVO).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
             </select>
           </label>
         </div>
+        <h3>Lote sembrado</h3>
+        <div className="form-grid">
+          <label>
+            Campo *
+            <select
+              value={campoActual?.id ?? ""}
+              onChange={(e) => {
+                setCampoId(e.target.value)
+                setLoteId("")
+              }}
+              required
+            >
+              <option value="">Seleccionar</option>
+              {lista.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Lote *
+            <select value={loteId} onChange={(e) => setLoteId(e.target.value)} disabled={!campoActual} required>
+              <option value="">Seleccionar</option>
+              {lotes.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nombre} ({num(l.hectareas)} ha)
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Hectáreas sembradas
+            <input
+              value={sembradoHa}
+              onChange={(e) => setSembradoHa(e.target.value)}
+              placeholder={lote ? String(num(lote.hectareas)) : "Superficie del lote"}
+            />
+          </label>
+          <label>
+            Fecha de siembra
+            <input type="date" value={fechaSiembra} onChange={(e) => setFechaSiembra(e.target.value)} />
+          </label>
+        </div>
+        <p className="hint">
+          Un lote tiene un solo cultivo por campaña. Podés cargar campañas anteriores para dejar todo el historial
+          registrado.
+        </p>
         <FormError error={error} />
       </form>
     </Modal>
@@ -1322,13 +1592,16 @@ export function NuevoCampaniaForm({ onDone, onClose }: { onDone: () => void; onC
           <label className="full">
             Nombre *
             <input
-              placeholder="2026/2027"
+              placeholder="2024/2025"
+              pattern="\d{4}/\d{4}"
+              title="Formato 2024/2025 (dos años consecutivos)"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               required
             />
           </label>
         </div>
+        <p className="hint">Podés crear campañas anteriores para cargar el historial.</p>
         <FormError error={error} />
       </form>
     </Modal>

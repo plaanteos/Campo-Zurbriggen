@@ -1,29 +1,20 @@
 import { useMemo, useState } from "react"
-import { apiPatch } from "../lib/api"
-import type { Cosecha } from "../lib/types"
+import { apiDelete, apiPatch, leerSesion } from "../lib/api"
+import type { Campania, Cosecha, LoteCampania, Sesion } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
 import { ETIQUETA_CULTIVO, ETIQUETA_ESTADO_CARGA, fecha, kg, num, numero, tn } from "../lib/format"
 import { Badge, Button, ErrorState, Filters, Icon, Loading, PageHeader } from "../components/ui"
-import { CosechaForm } from "../components/forms"
+import { CosechaForm, NuevoCampaniaForm, SiembraForm } from "../components/forms"
 
 const nombreCultivo = (c: string) => ETIQUETA_CULTIVO[c] ?? c
-
 const sumKg = (l: Cosecha[]) => l.reduce((a, c) => a + num(c.kg), 0)
+const rinde = (total: number, ha: number) => (ha > 0 && total > 0 ? `${numero(total / ha, 0)} kg/ha` : "—")
 
 const agrupar = <T,>(lista: Cosecha[], clave: (c: Cosecha) => string, armar: (k: string, l: Cosecha[]) => T) => {
   const m = new Map<string, Cosecha[]>()
   lista.forEach((c) => m.set(clave(c), [...(m.get(clave(c)) ?? []), c]))
   return [...m.entries()].map(([k, l]) => armar(k, l))
 }
-
-// Superficie sembrada: se cuenta una sola vez por lote/campaña aunque haya muchos camiones.
-const hectareas = (l: Cosecha[]) => {
-  const m = new Map<string, number>()
-  l.forEach((c) => m.set(c.loteCampaniaId, num(c.loteCampania.sembradoHa)))
-  return [...m.values()].reduce((a, b) => a + b, 0)
-}
-
-const rinde = (total: number, ha: number) => (ha > 0 ? `${numero(total / ha, 0)} kg/ha` : "—")
 
 const exportar = (cargas: Cosecha[], nombre: string) => {
   const celda = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
@@ -51,73 +42,119 @@ const exportar = (cargas: Cosecha[], nombre: string) => {
   URL.revokeObjectURL(url)
 }
 
+type Resumen = {
+  k: string
+  campania: string
+  cultivo: string
+  siembras: LoteCampania[]
+  cargas: Cosecha[]
+  total: number
+  ha: number
+  camiones: number
+  enTransito: number
+  ultima?: string
+}
+
 export function Cosechas() {
-  const { data, loading, error, reload } = useApiData<Cosecha[]>("/cosechas")
-  const [nueva, setNueva] = useState(false)
+  const cargasApi = useApiData<Cosecha[]>("/cosechas")
+  const siembrasApi = useApiData<LoteCampania[]>("/campos/lotes-campania")
+  const campaniasApi = useApiData<Campania[]>("/campos/campanias")
+  const esAdmin = leerSesion<Sesion>()?.rol === "ADMIN"
+
+  const [formulario, setFormulario] = useState<
+    null | "carga" | "cosecha" | "campania" | { carga: { campania: string; cultivo: string } } | { cosecha: { campania?: string; cultivo?: string } }
+  >(null)
   const [seleccion, setSeleccion] = useState<string | null>(null)
+  const [filtroCampania, setFiltroCampania] = useState("")
   const [busqueda, setBusqueda] = useState("")
-  const [entregando, setEntregando] = useState<string | null>(null)
+  const [trabajando, setTrabajando] = useState<string | null>(null)
+  const [errorAccion, setErrorAccion] = useState<string | null>(null)
 
-  const clave = (c: Cosecha) => `${c.loteCampania.campania.nombre}|${c.loteCampania.cultivo}`
+  const recargar = async () => {
+    await Promise.all([cargasApi.reload(), siembrasApi.reload(), campaniasApi.reload()])
+  }
 
-  const cosechas = useMemo(
-    () =>
-      agrupar(data ?? [], clave, (k, cargas) => {
+  const cosechas: Resumen[] = useMemo(() => {
+    const cargas = cargasApi.data ?? []
+    const siembras = siembrasApi.data ?? []
+    const claves = new Set<string>([
+      ...siembras.map((s) => `${s.campania.nombre}|${s.cultivo}`),
+      ...cargas.map((c) => `${c.loteCampania.campania.nombre}|${c.loteCampania.cultivo}`),
+    ])
+    return [...claves]
+      .map((k) => {
         const [campania, cultivo] = k.split("|")
-        const total = sumKg(cargas)
-        const ha = hectareas(cargas)
+        const delGrupo = cargas.filter((c) => c.loteCampania.campania.nombre === campania && c.loteCampania.cultivo === cultivo)
+        const sembradas = siembras.filter((s) => s.campania.nombre === campania && s.cultivo === cultivo)
+        const total = sumKg(delGrupo)
         return {
           k,
           campania,
           cultivo,
-          cargas,
+          siembras: sembradas,
+          cargas: delGrupo,
           total,
-          ha,
-          camiones: new Set(cargas.map((c) => c.camion.patente)).size,
-          enTransito: cargas.filter((c) => c.estado === "EN_TRANSITO").length,
-          ultima: cargas.map((c) => c.fecha).sort().reverse()[0],
+          ha: sembradas.reduce((a, s) => a + num(s.sembradoHa), 0),
+          camiones: new Set(delGrupo.map((c) => c.camion.patente)).size,
+          enTransito: delGrupo.filter((c) => c.estado === "EN_TRANSITO").length,
+          ultima: delGrupo.map((c) => c.fecha).sort().reverse()[0],
         }
-      }).sort((a, b) => b.campania.localeCompare(a.campania) || a.cultivo.localeCompare(b.cultivo)),
-    [data],
-  )
+      })
+      .sort((a, b) => b.campania.localeCompare(a.campania) || a.cultivo.localeCompare(b.cultivo))
+  }, [cargasApi.data, siembrasApi.data])
 
-  const actual = cosechas.find((c) => c.k === seleccion)
-
-  const entregar = async (id: string) => {
-    setEntregando(id)
+  const accion = async (id: string, fn: () => Promise<unknown>) => {
+    setTrabajando(id)
+    setErrorAccion(null)
     try {
-      await apiPatch(`/cosechas/${id}/entregar`, {})
-      await reload()
+      await fn()
+      await recargar()
+    } catch (e) {
+      setErrorAccion(e instanceof Error ? e.message : "No se pudo completar la acción")
     } finally {
-      setEntregando(null)
+      setTrabajando(null)
     }
   }
 
-  const formulario = nueva && (
-    <CosechaForm
-      onClose={() => setNueva(false)}
-      onDone={() => {
-        setNueva(false)
-        void reload()
-      }}
-    />
+  const cargando = (cargasApi.loading && !cargasApi.data) || (siembrasApi.loading && !siembrasApi.data)
+  const falla = cargasApi.error ?? siembrasApi.error
+
+  const cerrar = () => setFormulario(null)
+  const hecho = () => {
+    setFormulario(null)
+    void recargar()
+  }
+
+  const modales = (
+    <>
+      {formulario === "carga" && <CosechaForm onClose={cerrar} onDone={hecho} />}
+      {typeof formulario === "object" && formulario && "carga" in formulario && (
+        <CosechaForm onClose={cerrar} onDone={hecho} cosecha={formulario.carga} />
+      )}
+      {formulario === "cosecha" && <SiembraForm onClose={cerrar} onDone={hecho} />}
+      {typeof formulario === "object" && formulario && "cosecha" in formulario && (
+        <SiembraForm onClose={cerrar} onDone={hecho} inicial={formulario.cosecha} />
+      )}
+      {formulario === "campania" && <NuevoCampaniaForm onClose={cerrar} onDone={hecho} />}
+    </>
   )
 
-  if (loading && !data) {
+  if (cargando) {
     return (
       <div className="content">
         <Loading />
       </div>
     )
   }
-
-  if (error) {
+  if (falla) {
     return (
       <div className="content">
-        <ErrorState error={error} onRetry={reload} />
+        <ErrorState error={falla} onRetry={recargar} />
       </div>
     )
   }
+
+  const actual = cosechas.find((c) => c.k === seleccion)
 
   if (actual) {
     const { cargas } = actual
@@ -126,7 +163,6 @@ export function Cosechas() {
         .toLowerCase()
         .includes(busqueda.toLowerCase()),
     )
-    const porLote = agrupar(cargas, (c) => c.loteCampaniaId, (_, l) => ({ l, lc: l[0].loteCampania }))
     const porCamion = agrupar(cargas, (c) => c.camion.patente, (patente, l) => ({
       patente,
       l,
@@ -134,23 +170,28 @@ export function Cosechas() {
     }))
     const porDestino = agrupar(cargas, (c) => c.destino?.nombre ?? "Sin destino", (destino, l) => ({ destino, l }))
     const titulo = `${nombreCultivo(actual.cultivo)} · Campaña ${actual.campania}`
+    const parcial = { campania: actual.campania, cultivo: actual.cultivo }
 
     return (
       <div className="content">
         <PageHeader
           eyebrow="COSECHA"
           title={titulo}
-          subtitle="Detalle completo de la cosecha: lotes, camiones, destinos y viajes"
-          action="Registrar carga"
-          onAction={() => setNueva(true)}
+          subtitle="Lotes sembrados, camiones y entregas de esta cosecha"
+          action="Registrar camión"
+          onAction={() => setFormulario({ carga: parcial })}
         >
           <Button variant="secondary" onClick={() => setSeleccion(null)}>
-            ← Volver a cosechas
+            ← Volver
           </Button>
-          <Button variant="secondary" icon="download" onClick={() => exportar(cargas, titulo)}>
+          <Button variant="secondary" icon="plus" onClick={() => setFormulario({ cosecha: parcial })}>
+            Agregar lote
+          </Button>
+          <Button variant="secondary" icon="download" onClick={() => exportar(cargas, titulo)} disabled={cargas.length === 0}>
             Exportar a Excel (CSV)
           </Button>
         </PageHeader>
+        {errorAccion && <p className="form-error">{errorAccion}</p>}
         <div className="summary-line">
           <div>
             <span>Total cosechado</span>
@@ -165,7 +206,7 @@ export function Cosechas() {
           <div>
             <span>Superficie sembrada</span>
             <strong>{numero(actual.ha, 1)} ha</strong>
-            <small>{porLote.length} lotes</small>
+            <small>{actual.siembras.length} lotes</small>
           </div>
           <div>
             <span>Rendimiento</span>
@@ -186,55 +227,38 @@ export function Cosechas() {
                   <th className="right">VIAJES</th>
                   <th className="right">TOTAL</th>
                   <th className="right">RENDIMIENTO</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
-                {porLote.map(({ l, lc }) => (
-                  <tr key={lc.id}>
-                    <td>
-                      <strong>
-                        {lc.lote.establecimiento.nombre} · {lc.lote.nombre}
-                      </strong>
-                    </td>
-                    <td>{fecha(lc.fechaSiembra)}</td>
-                    <td className="right">{numero(num(lc.sembradoHa), 1)} ha</td>
-                    <td className="right">{l.length}</td>
-                    <td className="right amount">{kg(sumKg(l))}</td>
-                    <td className="right">{rinde(sumKg(l), num(lc.sembradoHa))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div className="table-panel">
-          <h3 className="panel-title">Por camión</h3>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>PATENTE</th>
-                  <th>TRANSPORTISTA</th>
-                  <th className="right">VIAJES</th>
-                  <th className="right">TOTAL</th>
-                  <th>PRIMER VIAJE</th>
-                  <th>ÚLTIMO VIAJE</th>
-                </tr>
-              </thead>
-              <tbody>
-                {porCamion.map(({ patente, l, transportistas }) => {
-                  const fechas = l.map((c) => c.fecha).sort()
+                {actual.siembras.map((s) => {
+                  const l = cargas.filter((c) => c.loteCampaniaId === s.id)
                   return (
-                    <tr key={patente}>
+                    <tr key={s.id}>
                       <td>
-                        <span className="plate">{patente}</span>
+                        <strong>
+                          {s.lote.establecimiento.nombre} · {s.lote.nombre}
+                        </strong>
                       </td>
-                      <td>{transportistas}</td>
+                      <td>{fecha(s.fechaSiembra)}</td>
+                      <td className="right">{numero(num(s.sembradoHa), 1)} ha</td>
                       <td className="right">{l.length}</td>
                       <td className="right amount">{kg(sumKg(l))}</td>
-                      <td>{fecha(fechas[0])}</td>
-                      <td>{fecha(fechas[fechas.length - 1])}</td>
+                      <td className="right">{rinde(sumKg(l), num(s.sembradoHa))}</td>
+                      <td>
+                        {esAdmin && l.length === 0 && (
+                          <Button
+                            variant="ghost"
+                            disabled={trabajando === s.id}
+                            onClick={() => {
+                              if (confirm("¿Quitar este lote de la cosecha?"))
+                                void accion(s.id, () => apiDelete(`/campos/lotes-campania/${s.id}`))
+                            }}
+                          >
+                            Quitar
+                          </Button>
+                        )}
+                      </td>
                     </tr>
                   )
                 })}
@@ -243,89 +267,154 @@ export function Cosechas() {
           </div>
         </div>
 
-        <div className="table-panel">
-          <h3 className="panel-title">Por destino</h3>
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>DESTINO</th>
-                  <th className="right">VIAJES</th>
-                  <th className="right">TOTAL</th>
-                  <th className="right">% DEL TOTAL</th>
-                </tr>
-              </thead>
-              <tbody>
-                {porDestino.map(({ destino, l }) => (
-                  <tr key={destino}>
-                    <td>{destino}</td>
-                    <td className="right">{l.length}</td>
-                    <td className="right amount">{kg(sumKg(l))}</td>
-                    <td className="right">
-                      {actual.total > 0 ? `${numero((sumKg(l) / actual.total) * 100, 1)} %` : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {cargas.length === 0 ? (
+          <div className="table-panel">
+            <p className="table-empty">
+              Todavía no hay camiones en esta cosecha. Usá «Registrar camión» para cargar el primero; podés cargar todos
+              los que necesites.
+            </p>
           </div>
-        </div>
+        ) : (
+          <>
+            <div className="table-panel">
+              <h3 className="panel-title">Por camión</h3>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>PATENTE</th>
+                      <th>TRANSPORTISTA</th>
+                      <th className="right">VIAJES</th>
+                      <th className="right">TOTAL</th>
+                      <th>PRIMER VIAJE</th>
+                      <th>ÚLTIMO VIAJE</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {porCamion.map(({ patente, l, transportistas }) => {
+                      const fechas = l.map((c) => c.fecha).sort()
+                      return (
+                        <tr key={patente}>
+                          <td>
+                            <span className="plate">{patente}</span>
+                          </td>
+                          <td>{transportistas}</td>
+                          <td className="right">{l.length}</td>
+                          <td className="right amount">{kg(sumKg(l))}</td>
+                          <td>{fecha(fechas[0])}</td>
+                          <td>{fecha(fechas[fechas.length - 1])}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
 
-        <div className="table-panel">
-          <h3 className="panel-title">Todos los viajes</h3>
-          <Filters search="Buscar patente, transportista, destino o lote..." value={busqueda} onChange={setBusqueda} />
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>FECHA</th>
-                  <th>ORIGEN</th>
-                  <th>PATENTE</th>
-                  <th>TRANSPORTISTA</th>
-                  <th className="right">CANTIDAD</th>
-                  <th>DESTINO</th>
-                  <th>ESTADO</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibles.map((c) => (
-                  <tr key={c.id}>
-                    <td>{fecha(c.fecha)}</td>
-                    <td>
-                      {c.loteCampania.lote.establecimiento.nombre} · {c.loteCampania.lote.nombre}
-                    </td>
-                    <td>
-                      <span className="plate">{c.camion.patente}</span>
-                    </td>
-                    <td>{c.transportista?.nombre ?? "—"}</td>
-                    <td className="right amount">{kg(c.kg)}</td>
-                    <td>{c.destino?.nombre ?? "—"}</td>
-                    <td>
-                      <Badge tone={c.estado === "ENTREGADA" ? "success" : "info"}>
-                        {ETIQUETA_ESTADO_CARGA[c.estado]}
-                      </Badge>
-                    </td>
-                    <td>
-                      {c.estado === "EN_TRANSITO" && (
-                        <Button variant="ghost" onClick={() => void entregar(c.id)} disabled={entregando === c.id}>
-                          {entregando === c.id ? "..." : "Entregar"}
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {visibles.length === 0 && <p className="table-empty">No hay viajes que coincidan.</p>}
-          </div>
-        </div>
-        {formulario}
+            <div className="table-panel">
+              <h3 className="panel-title">Por destino</h3>
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>DESTINO</th>
+                      <th className="right">VIAJES</th>
+                      <th className="right">TOTAL</th>
+                      <th className="right">% DEL TOTAL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {porDestino.map(({ destino, l }) => (
+                      <tr key={destino}>
+                        <td>{destino}</td>
+                        <td className="right">{l.length}</td>
+                        <td className="right amount">{kg(sumKg(l))}</td>
+                        <td className="right">
+                          {actual.total > 0 ? `${numero((sumKg(l) / actual.total) * 100, 1)} %` : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="table-panel">
+              <h3 className="panel-title">Todos los viajes</h3>
+              <Filters search="Buscar patente, transportista, destino o lote..." value={busqueda} onChange={setBusqueda} />
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>FECHA</th>
+                      <th>ORIGEN</th>
+                      <th>PATENTE</th>
+                      <th>TRANSPORTISTA</th>
+                      <th className="right">CANTIDAD</th>
+                      <th>DESTINO</th>
+                      <th>ESTADO</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibles.map((c) => (
+                      <tr key={c.id}>
+                        <td>{fecha(c.fecha)}</td>
+                        <td>
+                          {c.loteCampania.lote.establecimiento.nombre} · {c.loteCampania.lote.nombre}
+                        </td>
+                        <td>
+                          <span className="plate">{c.camion.patente}</span>
+                        </td>
+                        <td>{c.transportista?.nombre ?? "—"}</td>
+                        <td className="right amount">{kg(c.kg)}</td>
+                        <td>{c.destino?.nombre ?? "—"}</td>
+                        <td>
+                          <Badge tone={c.estado === "ENTREGADA" ? "success" : "info"}>
+                            {ETIQUETA_ESTADO_CARGA[c.estado]}
+                          </Badge>
+                        </td>
+                        <td>
+                          {c.estado === "EN_TRANSITO" && (
+                            <Button
+                              variant="ghost"
+                              disabled={trabajando === c.id}
+                              onClick={() => void accion(c.id, () => apiPatch(`/cosechas/${c.id}/entregar`, {}))}
+                            >
+                              {trabajando === c.id ? "..." : "Entregar"}
+                            </Button>
+                          )}
+                          {esAdmin && (
+                            <Button
+                              variant="ghost"
+                              disabled={trabajando === c.id}
+                              onClick={() => {
+                                if (confirm(`¿Eliminar el viaje del camión ${c.camion.patente}? Se descuenta del stock si estaba entregado.`))
+                                  void accion(c.id, () => apiDelete(`/cosechas/${c.id}`))
+                              }}
+                            >
+                              Eliminar
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {visibles.length === 0 && <p className="table-empty">No hay viajes que coincidan.</p>}
+              </div>
+            </div>
+          </>
+        )}
+        {modales}
       </div>
     )
   }
 
-  const totalGeneral = sumKg(data ?? [])
+  const lista = cosechas.filter((c) => !filtroCampania || c.campania === filtroCampania)
+  const todasCargas = cargasApi.data ?? []
+  const sinCosechas =
+    (campaniasApi.data ?? []).filter((c) => !cosechas.some((x) => x.campania === c.nombre) && (!filtroCampania || filtroCampania === c.nombre))
 
   return (
     <div className="content">
@@ -333,9 +422,16 @@ export function Cosechas() {
         eyebrow="OPERACIONES"
         title="Cosechas, cargas y entregas"
         subtitle="Una cosecha por cultivo y campaña, con todos sus camiones. Tocá una para ver el detalle"
-        action="Registrar carga"
-        onAction={() => setNueva(true)}
-      />
+        action="Registrar camión"
+        onAction={() => setFormulario("carga")}
+      >
+        <Button variant="secondary" onClick={() => setFormulario("campania")}>
+          Nueva campaña
+        </Button>
+        <Button variant="secondary" icon="plus" onClick={() => setFormulario("cosecha")}>
+          Nueva cosecha
+        </Button>
+      </PageHeader>
       <div className="operation-band">
         <div>
           <span>Cosechas registradas</span>
@@ -343,31 +439,45 @@ export function Cosechas() {
         </div>
         <div>
           <span>Viajes totales</span>
-          <strong>{(data ?? []).length}</strong>
+          <strong>{todasCargas.length}</strong>
         </div>
         <div>
           <span>Volumen total</span>
-          <strong>{tn(totalGeneral)}</strong>
+          <strong>{tn(sumKg(todasCargas))}</strong>
         </div>
         <div>
           <span>En tránsito</span>
-          <strong>{(data ?? []).filter((c) => c.estado === "EN_TRANSITO").length} cargas</strong>
+          <strong>{todasCargas.filter((c) => c.estado === "EN_TRANSITO").length} cargas</strong>
         </div>
         <div className="band-action">
           <Icon name="truck" size={30} />
           <span>
             Última carga registrada
-            <strong>{data?.[0] ? fecha(data[0].fecha) : "—"}</strong>
+            <strong>{todasCargas[0] ? fecha(todasCargas[0].fecha) : "—"}</strong>
           </span>
         </div>
       </div>
       <div className="table-panel">
+        <div className="harvest-filters">
+          <label>
+            Campaña
+            <select value={filtroCampania} onChange={(e) => setFiltroCampania(e.target.value)}>
+              <option value="">Todas</option>
+              {(campaniasApi.data ?? []).map((c) => (
+                <option key={c.id} value={c.nombre}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
                 <th>CAMPAÑA</th>
                 <th>CULTIVO</th>
+                <th className="right">LOTES</th>
                 <th className="right">CAMIONES</th>
                 <th className="right">VIAJES</th>
                 <th className="right">TOTAL</th>
@@ -377,13 +487,14 @@ export function Cosechas() {
               </tr>
             </thead>
             <tbody>
-              {cosechas.map((c) => (
+              {lista.map((c) => (
                 <tr
                   key={c.k}
                   className="clickable-row"
                   tabIndex={0}
                   onClick={() => {
                     setBusqueda("")
+                    setErrorAccion(null)
                     setSeleccion(c.k)
                   }}
                   onKeyDown={(e) => e.key === "Enter" && setSeleccion(c.k)}
@@ -395,24 +506,35 @@ export function Cosechas() {
                     <span className={`crop-dot ${c.cultivo.toLowerCase()}`} />
                     {nombreCultivo(c.cultivo)}
                   </td>
+                  <td className="right">{c.siembras.length}</td>
                   <td className="right">{c.camiones}</td>
                   <td className="right">{c.cargas.length}</td>
                   <td className="right amount">{tn(c.total)}</td>
                   <td className="right">{rinde(c.total, c.ha)}</td>
                   <td>{fecha(c.ultima)}</td>
                   <td>
-                    <Badge tone={c.enTransito > 0 ? "info" : "success"}>
-                      {c.enTransito > 0 ? `${c.enTransito} en tránsito` : "Todo entregado"}
+                    <Badge tone={c.enTransito > 0 ? "info" : c.cargas.length === 0 ? "neutral" : "success"}>
+                      {c.enTransito > 0
+                        ? `${c.enTransito} en tránsito`
+                        : c.cargas.length === 0
+                          ? "Sin camiones"
+                          : "Todo entregado"}
                     </Badge>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {cosechas.length === 0 && <p className="table-empty">No hay cargas registradas.</p>}
+          {lista.length === 0 && (
+            <p className="table-empty">
+              {sinCosechas.length > 0
+                ? `La campaña ${sinCosechas[0].nombre} todavía no tiene cosechas. Usá «Nueva cosecha» para elegir cultivo y lote.`
+                : "No hay cosechas. Creá una campaña y luego una cosecha para empezar."}
+            </p>
+          )}
         </div>
       </div>
-      {formulario}
+      {modales}
     </div>
   )
 }

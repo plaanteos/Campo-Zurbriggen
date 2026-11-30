@@ -5,7 +5,13 @@ import { HttpError } from "../lib/errors.js";
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof ZodError) {
-    res.status(400).json({ error: "Datos inválidos", detalles: err.flatten() });
+    const primero = err.issues[0];
+    const campo = primero?.path.join(".");
+    const mensajeDirecto = primero && (primero.code === "custom" || primero.code === "invalid_string");
+    res.status(400).json({
+      error: mensajeDirecto ? primero.message : "Datos inválidos" + (campo ? ` (${campo})` : ""),
+      detalles: err.flatten(),
+    });
     return;
   }
   if (err instanceof HttpError) {

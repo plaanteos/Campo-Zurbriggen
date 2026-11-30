@@ -3,13 +3,16 @@ import type { Establecimiento } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
 import { ETIQUETA_CULTIVO, numero } from "../lib/format"
 import { Badge, Button, ErrorState, Icon, Loading, PageHeader } from "../components/ui"
-import { EstablecimientoForm, LoteForm } from "../components/forms"
+import { EstablecimientoForm, LoteForm, NuevoCampaniaForm, SiembraForm } from "../components/forms"
 
 export function Campos() {
   const { data, loading, error, reload } = useApiData<Establecimiento[]>("/campos/establecimientos")
   const [selected, setSelected] = useState(0)
   const [nuevo, setNuevo] = useState(false)
   const [nuevoLote, setNuevoLote] = useState(false)
+  const [nuevaCampania, setNuevaCampania] = useState(false)
+  const [siembra, setSiembra] = useState<string | null>(null)
+  const [campaniaSel, setCampaniaSel] = useState("")
 
   useEffect(() => {
     if (selected >= (data?.length ?? 0)) setSelected(0)
@@ -24,12 +27,15 @@ export function Campos() {
   )
 
   const lotes = f?.lotes ?? []
+  const nombresCampania = [
+    ...new Set(establecimientos.flatMap((e) => e.lotes.flatMap((l) => (l.campanias ?? []).map((c) => c.campania.nombre)))),
+  ]
+    .sort()
+    .reverse()
+  const campania = campaniaSel || nombresCampania[0]
+  const siembraDe = (l: (typeof lotes)[number]) => (l.campanias ?? []).find((c) => c.campania.nombre === campania)
   const superficies = lotes.reduce((acc, l) => acc + Number(l.hectareas), 0)
-  const implantada = lotes.reduce(
-    (acc, l) => acc + (l.campanias ?? []).reduce((a, c) => a + Number(c.sembradoHa), 0),
-    0,
-  )
-  const campania = lotes.flatMap((l) => l.campanias ?? [])[0]?.campania.nombre
+  const implantada = lotes.reduce((acc, l) => acc + Number(siembraDe(l)?.sembradoHa ?? 0), 0)
 
   if (loading && !data) return <div className="content"><Loading /></div>
   if (error) return <div className="content"><ErrorState error={error} onRetry={reload} /></div>
@@ -42,7 +48,11 @@ export function Campos() {
         subtitle="Administración territorial y planificación agrícola"
         action="Nuevo campo"
         onAction={() => setNuevo(true)}
-      />
+      >
+        <Button variant="secondary" onClick={() => setNuevaCampania(true)}>
+          Nueva campaña
+        </Button>
+      </PageHeader>
       <div className="fields-layout">
         <div className="field-list">
           <div className="field-list-head">
@@ -108,13 +118,22 @@ export function Campos() {
                   <h3>Lotes y cultivos</h3>
                   <p>{campania ? `Campaña agrícola ${campania}` : "Sin campaña asignada"}</p>
                 </div>
+                {nombresCampania.length > 1 && (
+                  <select value={campania} onChange={(e) => setCampaniaSel(e.target.value)} aria-label="Campaña">
+                    {nombresCampania.map((n) => (
+                      <option key={n} value={n}>
+                        Campaña {n}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <Button variant="secondary" icon="plus" onClick={() => setNuevoLote(true)}>
                   Asociar lote
                 </Button>
               </div>
               <div className="lot-grid">
                 {lotes.map((l) => {
-                  const siembra = (l.campanias ?? [])[0]
+                  const siembra = siembraDe(l)
                   return (
                     <div className="lot" key={l.id}>
                       <div>
@@ -140,6 +159,9 @@ export function Campos() {
                           }}
                         />
                       </div>
+                      <Button variant="ghost" onClick={() => setSiembra(l.id)}>
+                        {siembra ? "Cambiar cultivo" : "Asignar cultivo"}
+                      </Button>
                     </div>
                   )
                 })}
@@ -154,6 +176,25 @@ export function Campos() {
           )}
         </section>
       </div>
+      {nuevaCampania && (
+        <NuevoCampaniaForm
+          onClose={() => setNuevaCampania(false)}
+          onDone={() => {
+            setNuevaCampania(false)
+            void reload()
+          }}
+        />
+      )}
+      {siembra && (
+        <SiembraForm
+          inicial={{ loteId: siembra, campania: campania }}
+          onClose={() => setSiembra(null)}
+          onDone={() => {
+            setSiembra(null)
+            void reload()
+          }}
+        />
+      )}
       {nuevo && (
         <EstablecimientoForm
           onClose={() => setNuevo(false)}

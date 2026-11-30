@@ -64,9 +64,9 @@ Seguimiento de los camiones con cereal.
 
 Para consultar una cosecha completa (por ejemplo, **Trigo 2024/2025**):
 
-- Elegí la **Campaña** y el **Cultivo** en los filtros. La tabla muestra todos los camiones con su patente, transportista, kilos, destino y estado.
-- Arriba se ven el **total cosechado**, los **camiones distintos**, la **superficie sembrada** y el **rendimiento (kg/ha)** del filtro elegido.
-- **Exportar a Excel (CSV)** descarga el listado filtrado.
+- La pantalla lista una cosecha por cultivo y campaña; podés cargar tantos camiones como necesites en cada una.
+- Tocá una cosecha para ver su detalle: total, camiones distintos, superficie y rendimiento (kg/ha), y las tablas **Por lote**, **Por camión**, **Por destino** y **Todos los viajes** (con patente, transportista, kilos y estado).
+- **Exportar a Excel (CSV)** descarga todos los viajes de esa cosecha.
 
 El lote debe estar asociado a esa campaña y a ese cultivo en *Campos y campañas*.
 

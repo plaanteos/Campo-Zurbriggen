@@ -6,6 +6,9 @@ import { ErrorState, Loading, PageHeader } from "../components/ui"
 export function Informes() {
   const { data, loading, error, reload } = useApiData<Dashboard>("/dashboard")
 
+  if (loading && !data) return <div className="content"><Loading /></div>
+  if (error) return <div className="content"><ErrorState error={error} onRetry={reload} /></div>
+
   return (
     <div className="content">
       <PageHeader
@@ -35,13 +38,7 @@ export function Informes() {
           <small>{data?.vencidas ?? 0} comprobantes vencidos</small>
         </div>
       </div>
-      {loading && !data ? (
-        <Loading />
-      ) : error ? (
-        <ErrorState error={error} onRetry={reload} />
-      ) : (
-        <p className="hint">La exportación de informes todavía no está disponible.</p>
-      )}
+      <p className="hint">La exportación de informes todavía no está disponible.</p>
     </div>
   )
 }

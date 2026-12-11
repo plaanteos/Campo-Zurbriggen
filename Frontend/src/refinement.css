@@ -745,6 +745,13 @@ select.selectlike { height:33px; border:1px solid #d9ded9; background:#fff; padd
 .document-check { display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; }
 .document-ocr { justify-content: center; color: #64746a; }
 .document-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+.document-hint { margin: 12px 0 0; font-size: 12px; color: #7d5418; text-align: right; }
+button.top-user { background: transparent; border-top: 0; border-right: 0; border-bottom: 0; font: inherit; text-align: left; cursor: pointer; }
+.user-popover { position: fixed; right: 20px; top: 58px; width: 220px; background: #fff; border: 1px solid #d5dbd6; box-shadow: 0 8px 24px #0002; z-index: 60; display: grid; }
+.user-popover > div { padding: 12px 14px; border-bottom: 1px solid #e2e6e2; display: grid; gap: 2px; }
+.user-popover small { color: #758078; }
+.user-popover button { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; font: inherit; }
+.user-popover button:hover { background: #f1f5f2; }
 .document-warning, .document-success { margin: 16px; color: #7d5418; }
 .document-success { color: var(--green); }
 
@@ -767,3 +774,17 @@ select.selectlike { height:33px; border:1px solid #d9ded9; background:#fff; padd
 .content > .table-panel + .table-panel { margin-top:14px }
 
 .form-ok { margin-top:14px; background:#eef6ef; border:1px solid #c9dfcc; color:#2f6a3b; font-size:10.5px; padding:9px 11px }
+
+.global-search-wrap { position:relative; margin-left:auto; }
+.global-search-wrap .global-search { margin-left:0; width:300px; }
+.global-search-results { position:absolute; top:100%; left:0; right:0; background:#fff; border:1px solid #d9ded9; box-shadow:0 6px 16px #0002; z-index:2; }
+.global-search-results button, .global-search-results span { display:block; width:100%; padding:10px; text-align:left; font-size:11.5px; }
+.global-search-results button { border:0; background:#fff; cursor:pointer; }
+.global-search-results button:hover, .global-search-results button:focus-visible { background:#edf4ee; }
+@media(max-width:1100px) { .global-search-wrap .global-search { width:230px; } }
+@media(max-width:780px) { .global-search-wrap { flex:1; min-width:0; } .global-search-wrap .global-search { width:100%; } .global-search input { min-width:0; } }
+@media(max-width:520px) {
+  .page-heading { flex-wrap:wrap; }
+  .page-heading > div:last-child { flex-wrap:wrap; }
+  .page-heading .btn { font-size:11px; }
+}

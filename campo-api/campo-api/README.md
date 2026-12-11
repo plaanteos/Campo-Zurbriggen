@@ -110,6 +110,7 @@ El menú del front oculta los módulos financieros y de sistema para el rol ENCA
 | GET/POST | `/api/servicios` | ADMIN, ENCARGADO | Labores agropecuarias |
 | PATCH/DELETE | `/api/servicios/:id` | ADMIN, ENCARGADO | Editar / borrar servicio |
 | GET/POST | `/api/cosechas` | ADMIN, ENCARGADO | Cargas de cosecha |
+| POST | `/api/cosechas/importar` | ADMIN, ENCARGADO | Importación atómica de cargas revisadas |
 | PATCH | `/api/cosechas/:id/entregar` | ADMIN, ENCARGADO | Marcar entregada e ingresar cereal |
 | GET/POST | `/api/insumos` | ADMIN, ENCARGADO | Insumos con stock calculado |
 | GET/POST | `/api/insumos/movimientos`, `/api/insumos/:id/movimientos` | ADMIN, ENCARGADO | Movimientos de insumos |
@@ -117,6 +118,14 @@ El menú del front oculta los módulos financieros y de sistema para el rol ENCA
 | GET/POST | `/api/cereal/movimientos` | ADMIN, ENCARGADO | Movimientos de cereal |
 
 Los errores responden `{ "error": "...", "detalles": ... }`. Las validaciones devuelven 400, las reglas de negocio 422, los conflictos 409 y los permisos 403.
+
+### Importar cargas de cosecha
+
+`POST /api/cosechas/importar` recibe JSON `{ "cargas": [...] }`, con 1 a 500 filas. Cada fila usa el mismo esquema que `POST /api/cosechas`: `fecha`, `loteCampaniaId`, `patente` y `kg` (cadena decimal), más `estado` **obligatorio** (`EN_TRANSITO` o `ENTREGADA`). Admite `transportistaId`, `destinoId`, `fechaTransporte`, `humedad`, `cartaPorte`, `kgTransporte`, `kgLimpios`, `factor`, `equipoTrilla` y `observaciones` opcionales, con las mismas reglas del alta individual. No se leen archivos.
+
+La respuesta 201 es `{ "cargas": [ ... ] }` en el mismo orden del pedido. Cada carga entregada genera el ingreso de cereal y cada alta su auditoría, igual que el POST individual. Cualquier error revierte el lote. Un 409 por duplicados devuelve `{ "error": "Hay cargas duplicadas", "detalles": { "conflictos": [{ "filas": [1, 2], "existentes": ["id"] }] } }`: `filas` contiene posiciones desde 1 y `existentes` los IDs de las cargas previamente guardadas (puede estar vacío).
+
+La carta de porte no vacía se compara sin espacios exteriores y sin distinguir mayúsculas; cuando no existe se comparan fecha UTC (día), patente normalizada, lote/campaña y kg numérico. Solo se comparan claves del mismo tipo: una carga con carta no coincide por los demás datos con una sin carta. El bloqueo transaccional PostgreSQL de la tabla serializa importaciones y escrituras concurrentes mientras se comprueba y crea el lote; no impone unicidad a escrituras posteriores por otras rutas. La comprobación lee las cargas existentes, por lo que su costo y el tiempo del bloqueo aumentan con el volumen.
 
 ## Frontend conectado
 

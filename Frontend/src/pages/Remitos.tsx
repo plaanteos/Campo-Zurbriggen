@@ -6,7 +6,6 @@ import {
   Badge,
   ErrorState,
   Filters,
-  Icon,
   Loading,
   PageHeader,
   Pagination,
@@ -41,11 +40,11 @@ export function Remitos() {
     [data, busqueda],
   )
 
-  const inicioMes = new Date()
-  inicioMes.setDate(1)
-  inicioMes.setHours(0, 0, 0, 0)
+  const hoyLocal = new Date()
+  const mesActual = `${hoyLocal.getFullYear()}-${String(hoyLocal.getMonth() + 1).padStart(2, "0")}`
+  // Las fechas de negocio llegan en UTC: se comparan por día calendario.
 
-  const delMes = remitos.filter((r) => new Date(r.fecha) >= inicioMes).length
+  const delMes = remitos.filter((r) => r.fecha.slice(0, 7) === mesActual).length
   const sinFacturar = remitos.filter((r) => r.estado === "PENDIENTE_FACTURA").length
   const facturados = remitos.filter((r) => r.estado === "FACTURADO").length
   const montoPendiente = remitos
@@ -100,7 +99,6 @@ export function Remitos() {
                   <th>PROVEEDOR / DESTINO</th>
                   <th className="right">IMPORTE</th>
                   <th>ESTADO</th>
-                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -118,11 +116,6 @@ export function Remitos() {
                     <td className="right amount">{money(r.importe)}</td>
                     <td>
                       <Badge tone={TONO[r.estado]}>{ETIQUETA_ESTADO_REMITO[r.estado]}</Badge>
-                    </td>
-                    <td>
-                      <button className="icon-button">
-                        <Icon name="more" />
-                      </button>
                     </td>
                   </tr>
                 ))}

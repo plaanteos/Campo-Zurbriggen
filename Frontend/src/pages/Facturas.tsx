@@ -4,11 +4,20 @@ import { useApiData } from "../lib/useApiData"
 import { comprobante, fecha, money, num } from "../lib/format"
 import { Badge, Button, ErrorState, Filters, Icon, Loading, PageHeader, Pagination, type BadgeTone } from "../components/ui"
 import { FacturaForm } from "../components/forms"
+import { ApiError, apiPost } from "../lib/api"
+
+// El vencimiento es una fecha de negocio (UTC): se compara por día calendario local.
+const esVencida = (vencimiento: string | null) => {
+  if (!vencimiento) return false
+  const h = new Date()
+  const hoy = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}-${String(h.getDate()).padStart(2, "0")}`
+  return vencimiento.slice(0, 10) < hoy
+}
 
 function estadoFactura(f: Factura): { label: string; tone: BadgeTone } {
   if (f.estado === "ANULADA") return { label: "Anulada", tone: "neutral" }
   const saldo = num(f.total) - num(f.pagado)
-  if (saldo > 0 && f.vencimiento && new Date(f.vencimiento) < new Date()) {
+  if (saldo > 0 && f.vencimiento && esVencida(f.vencimiento)) {
     return { label: "Vencida", tone: "danger" }
   }
   if (f.estado === "PAGADA") return { label: "Pagada", tone: "success" }
@@ -16,8 +25,36 @@ function estadoFactura(f: Factura): { label: string; tone: BadgeTone } {
   return { label: "Pendiente", tone: "warning" }
 }
 
-function Drawer({ factura, onClose }: { factura: Factura; onClose: () => void }) {
+function Drawer({
+  factura,
+  onClose,
+  onAnulada,
+}: {
+  factura: Factura
+  onClose: () => void
+  onAnulada: () => void
+}) {
   const estado = estadoFactura(factura)
+  const [anulando, setAnulando] = useState(false)
+  const [errorAccion, setErrorAccion] = useState<string | null>(null)
+
+  const anular = async () => {
+    if (!window.confirm(`¿Querés anular el comprobante ${comprobante(factura)}? Esta acción no se puede deshacer desde esta pantalla.`)) {
+      return
+    }
+
+    setAnulando(true)
+    setErrorAccion(null)
+    try {
+      await apiPost(`/facturas/${factura.id}/anular`, {})
+      onAnulada()
+    } catch (error) {
+      setErrorAccion(error instanceof ApiError ? error.message : "No se pudo conectar con el servidor. Verificá tu conexión e intentá de nuevo.")
+    } finally {
+      setAnulando(false)
+    }
+  }
+
   return (
     <div className="drawer-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="drawer">
@@ -35,6 +72,7 @@ function Drawer({ factura, onClose }: { factura: Factura; onClose: () => void })
           <span>Emitida el {fecha(factura.fecha)}</span>
         </div>
         <div className="drawer-body">
+          {errorAccion && <p className="form-error" role="alert">{errorAccion}</p>}
           <h3>Datos del tercero</h3>
           <dl>
             <div>
@@ -51,7 +89,7 @@ function Drawer({ factura, onClose }: { factura: Factura; onClose: () => void })
             </div>
             <div>
               <dt>Vencimiento</dt>
-              <dd className={factura.vencimiento && new Date(factura.vencimiento) < new Date() ? "danger-text" : ""}>
+              <dd className={factura.vencimiento && esVencida(factura.vencimiento) ? "danger-text" : ""}>
                 {fecha(factura.vencimiento)}
               </dd>
             </div>
@@ -91,6 +129,11 @@ function Drawer({ factura, onClose }: { factura: Factura; onClose: () => void })
           )}
         </div>
         <div className="drawer-foot">
+          {factura.estado !== "ANULADA" && num(factura.pagado) === 0 && (
+            <Button variant="danger" onClick={() => void anular()} disabled={anulando}>
+              {anulando ? "Anulando..." : "Anular comprobante"}
+            </Button>
+          )}
           <Button variant="secondary" onClick={onClose}>
             Cerrar
           </Button>
@@ -119,7 +162,7 @@ export function Facturas() {
   const total = visibles.reduce((acc, f) => acc + num(f.total), 0)
   const pendiente = visibles.reduce((acc, f) => acc + Math.max(0, num(f.total) - num(f.pagado)), 0)
   const vencido = visibles
-    .filter((f) => f.vencimiento && new Date(f.vencimiento) < new Date() && num(f.total) > num(f.pagado))
+    .filter((f) => f.vencimiento && esVencida(f.vencimiento) && num(f.total) > num(f.pagado))
     .reduce((acc, f) => acc + num(f.total) - num(f.pagado), 0)
   const ivaCompras = tab === "Recibidas" ? visibles.reduce((acc, f) => acc + num(f.iva), 0) : 0
 
@@ -150,7 +193,7 @@ export function Facturas() {
             {
               visibles.filter(
                 (f) =>
-                  f.vencimiento && new Date(f.vencimiento) < new Date() && num(f.total) > num(f.pagado),
+                  f.vencimiento && esVencida(f.vencimiento) && num(f.total) > num(f.pagado),
               ).length
             }{" "}
             comprobantes
@@ -196,7 +239,7 @@ export function Facturas() {
                   <th className="right">TOTAL</th>
                   <th className="right">SALDO</th>
                   <th>ESTADO</th>
-                  <th></th>
+                  <th aria-label="Acciones"></th>
                 </tr>
               </thead>
               <tbody>
@@ -219,7 +262,16 @@ export function Facturas() {
                         <Badge tone={estado.tone}>{estado.label}</Badge>
                       </td>
                       <td>
-                        <button className="icon-button">
+                        <button
+                          className="icon-button"
+                          type="button"
+                          aria-label={`Ver detalle de ${comprobante(f)}`}
+                          title="Ver detalle"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setDetalle(f)
+                          }}
+                        >
                           <Icon name="more" />
                         </button>
                       </td>
@@ -242,7 +294,16 @@ export function Facturas() {
           }}
         />
       )}
-      {detalle && <Drawer factura={detalle} onClose={() => setDetalle(null)} />}
+      {detalle && (
+        <Drawer
+          factura={detalle}
+          onClose={() => setDetalle(null)}
+          onAnulada={() => {
+            setDetalle(null)
+            void reload()
+          }}
+        />
+      )}
     </div>
   )
 }

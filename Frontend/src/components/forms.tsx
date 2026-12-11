@@ -1,15 +1,15 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ApiError, apiPatch, apiPost } from "../lib/api"
 import { ETIQUETA_CULTIVO, fechaInput, num } from "../lib/format"
 import { useApiData } from "../lib/useApiData"
 import type { DatosDocumento } from "../lib/documento"
-import type { Campania, Establecimiento, Factura, LoteCampania, Tercero } from "../lib/types"
+import type { Campania, Cosecha, Establecimiento, Factura, LoteCampania, Servicio, Tercero } from "../lib/types"
 import { FormError, Modal } from "./Modal"
 import { Button } from "./ui"
 
 const hoy = () => new Date().toISOString().slice(0, 10)
 const dec = (v: number | string, digits = 2) => num(v).toFixed(digits)
-const limpiarMonto = (v: string) => v.replace(/\./g, "").replace(",", ".").trim()
+export const limpiarMonto = (v: string) => v.replace(/\./g, "").replace(",", ".").trim()
 const errorDe = (e: unknown) => (e instanceof ApiError ? e.message : "No se pudo guardar el registro")
 
 function Footer({
@@ -113,7 +113,7 @@ export function RemitoForm({ onDone, onClose, initial }: { onDone: () => void; o
           <label className="full">
             Importe *
             <input
-              placeholder="0.00"
+              placeholder="0,00"
               value={importe}
               onChange={(e) => setImporte(e.target.value)}
               required
@@ -349,6 +349,10 @@ interface ChequeFormRow {
   librador: string
 }
 
+export function saldoParaImputar(f: Pick<Factura, "total" | "pagado">): string {
+  return cantidadDesdeApi(dec(num(f.total) - num(f.pagado)))
+}
+
 export function PagoForm({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
   const terceros = useApiData<Tercero[]>("/terceros")
   const facturas = useApiData<Factura[]>("/facturas")
@@ -368,6 +372,7 @@ export function PagoForm({ onDone, onClose }: { onDone: () => void; onClose: () 
       (f) =>
         f.terceroId === terceroId &&
         f.direccion === direccion &&
+        f.clase !== "NOTA_CREDITO" &&
         f.estado !== "ANULADA" &&
         num(f.total) - num(f.pagado) > 0,
     )
@@ -380,7 +385,7 @@ export function PagoForm({ onDone, onClose }: { onDone: () => void; onClose: () 
     setImputaciones((prev) => {
       const copia = { ...prev }
       if (copia[f.id]) delete copia[f.id]
-      else copia[f.id] = dec(num(f.total) - num(f.pagado))
+      else copia[f.id] = saldoParaImputar(f)
       return copia
     })
   }
@@ -508,7 +513,7 @@ export function PagoForm({ onDone, onClose }: { onDone: () => void; onClose: () 
                   value={imputaciones[f.id] ?? ""}
                   onChange={(e) => setImputaciones((p) => ({ ...p, [f.id]: e.target.value }))}
                   disabled={!imputaciones[f.id]}
-                  placeholder="0.00"
+                  placeholder="0,00"
                 />
               </label>
             ))}
@@ -745,17 +750,41 @@ export function UsuarioForm({ onDone, onClose }: { onDone: () => void; onClose: 
   )
 }
 
-export function ServicioForm({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+export function cantidadOperativa(value: string, digits: number, allowNegative = false): string {
+  const text = value.trim()
+  const pattern = new RegExp(`^${allowNegative ? "-?" : ""}(?:\\d+|\\d{1,3}(?:\\.\\d{3})+)(?:,\\d{1,${digits}})?$`)
+  if (!pattern.test(text)) {
+    throw new Error(`Ingresá una cantidad válida (punto para miles y coma para hasta ${digits} decimales)`)
+  }
+  const [entero, decimal = ""] = text.replace(/\./g, "").split(",")
+  return `${entero}.${decimal.padEnd(digits, "0")}`
+}
+
+export function cantidadDesdeApi(value: string): string {
+  return value.replace(".", ",")
+}
+
+function hoyOperativo() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+function ErrorCargaOperativa({ error, reload }: { error: string | null; reload: () => Promise<void> }) {
+  if (!error) return null
+  return <div className="form-error">{error} <button type="button" onClick={() => void reload()}>Reintentar</button></div>
+}
+
+export function ServicioForm({ onDone, onClose, inicial }: { onDone: () => void; onClose: () => void; inicial?: Servicio }) {
   const lotes = useApiData<LoteCampania[]>("/campos/lotes-campania")
   const terceros = useApiData<Tercero[]>("/terceros")
-  const [fecha, setFecha] = useState(hoy())
-  const [labor, setLabor] = useState("")
-  const [tipo, setTipo] = useState("CONTRATADO")
-  const [estado, setEstado] = useState("PENDIENTE")
-  const [costo, setCosto] = useState("")
-  const [loteCampaniaId, setLoteCampaniaId] = useState("")
-  const [terceroId, setTerceroId] = useState("")
-  const [observaciones, setObservaciones] = useState("")
+  const [fecha, setFecha] = useState(inicial ? fechaInput(inicial.fecha) : hoyOperativo())
+  const [labor, setLabor] = useState(inicial?.labor ?? "")
+  const [tipo, setTipo] = useState<string>(inicial?.tipo ?? "CONTRATADO")
+  const [estado, setEstado] = useState<string>(inicial?.estado ?? "PENDIENTE")
+  const [costo, setCosto] = useState(inicial ? cantidadDesdeApi(inicial.costo) : "")
+  const [loteCampaniaId, setLoteCampaniaId] = useState(inicial?.loteCampaniaId ?? "")
+  const [terceroId, setTerceroId] = useState(inicial?.terceroId ?? "")
+  const [observaciones, setObservaciones] = useState(inicial?.observaciones ?? "")
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
 
@@ -764,26 +793,29 @@ export function ServicioForm({ onDone, onClose }: { onDone: () => void; onClose:
     setGuardando(true)
     setError(null)
     try {
-      await apiPost("/servicios", {
+      if (!labor.trim()) throw new Error("Ingresá la labor")
+      const datos = {
         fecha,
-        labor,
+        labor: labor.trim(),
         tipo,
         estado,
-        costo: dec(limpiarMonto(costo)),
-        loteCampaniaId: loteCampaniaId || undefined,
-        terceroId: terceroId || undefined,
-        observaciones: observaciones || undefined,
-      })
+        costo: cantidadOperativa(costo, 2),
+        loteCampaniaId: loteCampaniaId || null,
+        terceroId: terceroId || null,
+        observaciones,
+      }
+      if (inicial) await apiPatch(`/servicios/${inicial.id}`, datos)
+      else await apiPost("/servicios", datos)
       onDone()
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
   }
 
   return (
-    <Modal title="Nuevo servicio" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} />}>
+    <Modal title={inicial ? "Editar servicio" : "Nuevo servicio"} onClose={guardando ? () => {} : onClose} footer={<Footer onClose={guardando ? () => {} : onClose} guardando={guardando} disabled={lotes.loading || terceros.loading || !!lotes.error || !!terceros.error} />}>
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <h3>Datos del servicio</h3>
         <div className="form-grid">
@@ -820,7 +852,7 @@ export function ServicioForm({ onDone, onClose }: { onDone: () => void; onClose:
               <option value="">Sin asignar</option>
               {lotes.data?.map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.lote.establecimiento.nombre} · {l.lote.nombre} · {ETIQUETA_CULTIVO[l.cultivo]}
+                  {l.lote.establecimiento.nombre} · {l.lote.nombre} · {l.campania.nombre} · {ETIQUETA_CULTIVO[l.cultivo]}
                 </option>
               ))}
             </select>
@@ -828,7 +860,7 @@ export function ServicioForm({ onDone, onClose }: { onDone: () => void; onClose:
           <label className="full">
             Proveedor
             <select value={terceroId} onChange={(e) => setTerceroId(e.target.value)}>
-              <option value="">Equipo propio</option>
+              <option value="">Sin asignar</option>
               {terceros.data?.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.nombre}
@@ -841,9 +873,112 @@ export function ServicioForm({ onDone, onClose }: { onDone: () => void; onClose:
             <textarea value={observaciones} onChange={(e) => setObservaciones(e.target.value)} />
           </label>
         </div>
+        <ErrorCargaOperativa error={lotes.error} reload={lotes.reload} />
+        <ErrorCargaOperativa error={terceros.error} reload={terceros.reload} />
         <FormError error={error} />
       </form>
     </Modal>
+  )
+}
+
+type DatosCargaTexto = {
+  fechaTransporte: string
+  cartaPorte: string
+  humedad: string
+  kgTransporte: string
+  kgLimpios: string
+  factor: string
+  equipoTrilla: string
+  observaciones: string
+}
+
+const datosCargaVacios: DatosCargaTexto = {
+  fechaTransporte: "",
+  cartaPorte: "",
+  humedad: "",
+  kgTransporte: "",
+  kgLimpios: "",
+  factor: "",
+  equipoTrilla: "",
+  observaciones: "",
+}
+
+// Convierte el texto del formulario al formato de la API; los vacíos se omiten al crear o se envían como null al editar.
+function datosCargaPayload(d: DatosCargaTexto, conFactor: boolean, vacio: null | undefined) {
+  const texto = (v: string) => (v.trim() === "" ? vacio : v.trim())
+  const cantidad = (v: string, digits: number, nombre: string) => {
+    if (v.trim() === "") return vacio
+    try {
+      return cantidadOperativa(v, digits)
+    } catch {
+      throw new Error(`${nombre}: ingresá un número válido (coma para decimales)`)
+    }
+  }
+  return {
+    fechaTransporte: d.fechaTransporte || vacio,
+    cartaPorte: texto(d.cartaPorte),
+    humedad: cantidad(d.humedad, 2, "Humedad"),
+    kgTransporte: cantidad(d.kgTransporte, 2, "Kilos transporte"),
+    kgLimpios: cantidad(d.kgLimpios, 2, "Kilos limpios"),
+    factor: conFactor ? cantidad(d.factor, 2, "Factor") : vacio,
+    equipoTrilla: texto(d.equipoTrilla),
+    observaciones: texto(d.observaciones),
+  }
+}
+
+function DatosCargaCampos({
+  valor,
+  onChange,
+  conFactor,
+}: {
+  valor: DatosCargaTexto
+  onChange: (v: DatosCargaTexto) => void
+  conFactor: boolean
+}) {
+  const campo = (k: keyof DatosCargaTexto) => ({
+    value: valor[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...valor, [k]: e.target.value }),
+  })
+  return (
+    <>
+      <h3>Balanza y calidad (opcional)</h3>
+      <div className="form-grid">
+        <label>
+          Fecha de transporte
+          <input type="date" {...campo("fechaTransporte")} />
+        </label>
+        <label>
+          Carta de porte
+          <input {...campo("cartaPorte")} />
+        </label>
+        <label>
+          Humedad (%)
+          <input inputMode="decimal" placeholder="14,5" {...campo("humedad")} />
+        </label>
+        <label>
+          Kilos en transporte (balanza destino)
+          <input inputMode="decimal" {...campo("kgTransporte")} />
+        </label>
+        <label>
+          Kilos limpios
+          <input inputMode="decimal" {...campo("kgLimpios")} />
+        </label>
+        {conFactor && (
+          <label>
+            Factor de calidad (%)
+            <input inputMode="decimal" placeholder="94,7" {...campo("factor")} />
+          </label>
+        )}
+        <label>
+          Equipo de trilla
+          <input {...campo("equipoTrilla")} />
+        </label>
+        <label className="full">
+          Observaciones
+          <input {...campo("observaciones")} />
+        </label>
+      </div>
+    </>
   )
 }
 
@@ -858,7 +993,8 @@ export function CosechaForm({
 }) {
   const lotes = useApiData<LoteCampania[]>("/campos/lotes-campania")
   const terceros = useApiData<Tercero[]>("/terceros")
-  const [fecha, setFecha] = useState(hoy())
+  const [datos, setDatos] = useState<DatosCargaTexto>(datosCargaVacios)
+  const [fecha, setFecha] = useState(hoyOperativo())
   const [campania, setCampania] = useState(cosecha?.campania ?? "")
   const [cultivo, setCultivo] = useState(cosecha?.cultivo ?? "")
   const [loteCampaniaId, setLoteCampaniaId] = useState("")
@@ -870,7 +1006,6 @@ export function CosechaForm({
   const [error, setError] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
-  const [otro, setOtro] = useState(false)
   const [hubo, setHubo] = useState(false)
 
   const todas = lotes.data ?? []
@@ -880,6 +1015,7 @@ export function CosechaForm({
   const lotePorDefecto = lotesDisponibles.length === 1 ? lotesDisponibles[0].id : ""
   const loteElegido = loteCampaniaId || lotePorDefecto
   const patenteNormalizada = patente.toUpperCase().replace(/[\s-]/g, "")
+  const conFactor = cultivo === "TRIGO" || cultivo === "GIRASOL"
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -889,31 +1025,32 @@ export function CosechaForm({
       setError("La patente debe tener 6 o 7 letras y números (ej. AC 482 QZ o ABC 123)")
       return
     }
-    if (!(num(limpiarMonto(kgCarga)) > 0)) {
-      setError("Los kilogramos deben ser mayores a cero")
-      return
-    }
     setGuardando(true)
     try {
+      const kg = cantidadOperativa(kgCarga, 2)
+      if (Number(kg) <= 0) throw new Error("Los kilogramos deben ser mayores a cero")
+      if (!lotesDisponibles.some((l) => l.id === loteElegido)) throw new Error("Seleccioná un lote válido")
       await apiPost("/cosechas", {
         fecha,
         loteCampaniaId: loteElegido,
         patente: patenteNormalizada,
-        kg: dec(limpiarMonto(kgCarga)),
+        kg,
         transportistaId: transportistaId || undefined,
         destinoId: destinoId || undefined,
         estado,
+        ...datosCargaPayload(datos, conFactor, undefined),
       })
-      if (otro) {
+      if ((e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "otro") {
         setAviso(`Camión ${patenteNormalizada} registrado. Cargá el siguiente.`)
         setPatente("")
         setKgCarga("")
+        setDatos({ ...datosCargaVacios, equipoTrilla: datos.equipoTrilla })
         setHubo(true)
       } else {
         onDone()
       }
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
@@ -922,24 +1059,24 @@ export function CosechaForm({
   return (
     <Modal
       title="Registrar camión"
-      onClose={hubo ? onDone : onClose}
+      onClose={guardando ? () => {} : hubo ? onDone : onClose}
       footer={
         <>
           <span>* Campos obligatorios</span>
           <div>
-            <Button variant="secondary" onClick={hubo ? onDone : onClose}>
+            <Button variant="secondary" disabled={guardando} onClick={hubo ? onDone : onClose}>
               {hubo ? "Terminar" : "Cancelar"}
             </Button>
-            <Button
-              variant="secondary"
+            <button
+              className="btn secondary"
               type="submit"
               form="campo-form"
-              disabled={guardando || !loteElegido}
-              onClick={() => setOtro(true)}
+              disabled={guardando || !loteElegido || lotes.loading || terceros.loading || !!lotes.error || !!terceros.error}
+              value="otro"
             >
               Guardar y cargar otro camión
-            </Button>
-            <Button type="submit" form="campo-form" disabled={guardando || !loteElegido} onClick={() => setOtro(false)}>
+            </button>
+            <Button type="submit" form="campo-form" disabled={guardando || !loteElegido || lotes.loading || terceros.loading || !!lotes.error || !!terceros.error}>
               {guardando ? "Guardando..." : "Guardar registro"}
             </Button>
           </div>
@@ -1005,7 +1142,7 @@ export function CosechaForm({
             </select>
           </label>
         </div>
-        {!lotes.loading && todas.length === 0 && (
+        {!lotes.loading && !lotes.error && todas.length === 0 && (
           <p className="hint">
             Todavía no hay cosechas. Primero creá una con «Nueva cosecha» (elegís campaña, cultivo y lote).
           </p>
@@ -1059,7 +1196,74 @@ export function CosechaForm({
             </select>
           </label>
         </div>
+        <DatosCargaCampos valor={datos} onChange={setDatos} conFactor={conFactor} />
+        <ErrorCargaOperativa error={lotes.error} reload={lotes.reload} />
+        <ErrorCargaOperativa error={terceros.error} reload={terceros.reload} />
         {aviso && <p className="form-ok">{aviso}</p>}
+        <FormError error={error} />
+      </form>
+    </Modal>
+  )
+}
+
+export function CargaDatosForm({
+  carga,
+  onDone,
+  onClose,
+}: {
+  carga: Cosecha
+  onDone: () => void
+  onClose: () => void
+}) {
+  const [datos, setDatos] = useState<DatosCargaTexto>({
+    fechaTransporte: carga.fechaTransporte ? fechaInput(carga.fechaTransporte) : "",
+    cartaPorte: carga.cartaPorte ?? "",
+    humedad: carga.humedad ? cantidadDesdeApi(carga.humedad) : "",
+    kgTransporte: carga.kgTransporte ? cantidadDesdeApi(carga.kgTransporte) : "",
+    kgLimpios: carga.kgLimpios ? cantidadDesdeApi(carga.kgLimpios) : "",
+    factor: carga.factor ? cantidadDesdeApi(carga.factor) : "",
+    equipoTrilla: carga.equipoTrilla ?? "",
+    observaciones: carga.observaciones ?? "",
+  })
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const cultivo = carga.loteCampania.cultivo
+  const conFactor = cultivo === "TRIGO" || cultivo === "GIRASOL"
+
+  const guardar = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setGuardando(true)
+    try {
+      await apiPatch(`/cosechas/${carga.id}/datos`, datosCargaPayload(datos, conFactor, null))
+      onDone()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : errorDe(err))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={`Datos del camión ${carga.camion.patente}`}
+      onClose={guardando ? () => {} : onClose}
+      footer={
+        <>
+          <span>Pesos y calidad del viaje</span>
+          <div>
+            <Button variant="secondary" disabled={guardando} onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="datos-carga-form" disabled={guardando}>
+              {guardando ? "Guardando..." : "Guardar datos"}
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <form id="datos-carga-form" className="form-section" onSubmit={guardar}>
+        <DatosCargaCampos valor={datos} onChange={setDatos} conFactor={conFactor} />
         <FormError error={error} />
       </form>
     </Modal>
@@ -1094,44 +1298,62 @@ export function SiembraForm({
   const lote = lotes.find((l) => l.id === loteId)
   const campaniaInicial = campanias.data?.find((c) => c.nombre === inicial?.campania)?.id ?? ""
   const campaniaElegida = campaniaId || campaniaInicial
+  const siembraExistente = lote?.campanias?.find((c) => c.campaniaId === campaniaElegida)
+  const [campaniaCreada, setCampaniaCreada] = useState(false)
+  const inicializado = useRef(false)
+  useEffect(() => {
+    if (inicializado.current || campos.loading || campanias.loading || !campos.data || !campanias.data) return
+    inicializado.current = true
+    if (inicial?.loteId && siembraExistente) {
+      setCultivo(siembraExistente.cultivo)
+      setSembradoHa(cantidadDesdeApi(siembraExistente.sembradoHa))
+      setFechaSiembra(fechaInput(siembraExistente.fechaSiembra))
+    }
+  }, [campos.loading, campanias.loading, inicial?.loteId, siembraExistente])
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
-    const ha = num(limpiarMonto(sembradoHa || String(lote?.hectareas ?? "")))
-    if (lote && ha > num(lote.hectareas)) {
-      setError(`Las hectáreas sembradas no pueden superar la superficie del lote (${num(lote.hectareas)} ha)`)
-      return
-    }
     setGuardando(true)
     try {
+      if (!lote || !campaniaElegida) throw new Error("Seleccioná campaña y lote")
+      if (!inicial?.loteId && siembraExistente && siembraExistente.cultivo !== cultivo) {
+        throw new Error("El lote ya tiene otro cultivo en esa campaña. Cambialo desde Campos.")
+      }
+      const ha = cantidadOperativa(sembradoHa || cantidadDesdeApi(siembraExistente?.sembradoHa ?? lote.hectareas), 2)
+      if (Number(ha) <= 0 || Number(ha) > num(lote.hectareas)) {
+        throw new Error(`Las hectáreas sembradas deben ser mayores a cero y no superar ${num(lote.hectareas)} ha`)
+      }
       let cid = campaniaElegida
       if (cid === "__nueva") {
         const c = await apiPost<{ id: string }>("/campos/campanias", { nombre: campaniaNueva.trim() })
         cid = c.id
+        setCampaniaId(cid)
+        setCampaniaCreada(true)
+        await campanias.reload()
       }
       await apiPost(`/campos/lotes/${loteId}/campanias`, {
         campaniaId: cid,
         cultivo,
-        sembradoHa: dec(ha),
+        sembradoHa: ha,
         fechaSiembra: fechaSiembra || undefined,
       })
       onDone()
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
   }
 
   return (
-    <Modal title="Nueva cosecha" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} disabled={!loteId} />}>
+    <Modal title={inicial?.loteId ? "Asignar cultivo" : "Nueva cosecha"} onClose={guardando ? () => {} : campaniaCreada ? onDone : onClose} footer={<Footer onClose={guardando ? () => {} : campaniaCreada ? onDone : onClose} guardando={guardando} disabled={!loteId || campanias.loading || campos.loading || !!campanias.error || !!campos.error} />}>
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <h3>Campaña y cultivo</h3>
         <div className="form-grid">
           <label>
             Campaña *
-            <select value={campaniaElegida} onChange={(e) => setCampaniaId(e.target.value)} required>
+            <select value={campaniaElegida} onChange={(e) => setCampaniaId(e.target.value)} disabled={!!inicial?.cultivo} required>
               <option value="">Seleccionar</option>
               {campanias.data?.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -1158,7 +1380,7 @@ export function SiembraForm({
           )}
           <label>
             Cultivo *
-            <select value={cultivo} onChange={(e) => setCultivo(e.target.value)} required>
+            <select value={cultivo} onChange={(e) => setCultivo(e.target.value)} disabled={!!inicial?.cultivo} required>
               {Object.entries(ETIQUETA_CULTIVO).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -1173,6 +1395,7 @@ export function SiembraForm({
             Campo *
             <select
               value={campoActual?.id ?? ""}
+              disabled={!!inicial?.loteId}
               onChange={(e) => {
                 setCampoId(e.target.value)
                 setLoteId("")
@@ -1189,7 +1412,7 @@ export function SiembraForm({
           </label>
           <label>
             Lote *
-            <select value={loteId} onChange={(e) => setLoteId(e.target.value)} disabled={!campoActual} required>
+            <select value={loteId} onChange={(e) => setLoteId(e.target.value)} disabled={!campoActual || !!inicial?.loteId} required>
               <option value="">Seleccionar</option>
               {lotes.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -1203,7 +1426,7 @@ export function SiembraForm({
             <input
               value={sembradoHa}
               onChange={(e) => setSembradoHa(e.target.value)}
-              placeholder={lote ? String(num(lote.hectareas)) : "Superficie del lote"}
+              placeholder={siembraExistente ? cantidadDesdeApi(siembraExistente.sembradoHa) : lote ? cantidadDesdeApi(lote.hectareas) : "Superficie del lote"}
             />
           </label>
           <label>
@@ -1215,6 +1438,8 @@ export function SiembraForm({
           Un lote tiene un solo cultivo por campaña. Podés cargar campañas anteriores para dejar todo el historial
           registrado.
         </p>
+        <ErrorCargaOperativa error={campanias.error} reload={campanias.reload} />
+        <ErrorCargaOperativa error={campos.error} reload={campos.reload} />
         <FormError error={error} />
       </form>
     </Modal>
@@ -1233,17 +1458,18 @@ export function InsumoForm({ onDone, onClose }: { onDone: () => void; onClose: (
     setGuardando(true)
     setError(null)
     try {
-      await apiPost("/insumos", { nombre, categoria, unidad })
+      if (!nombre.trim() || !unidad.trim()) throw new Error("Ingresá nombre y unidad")
+      await apiPost("/insumos", { nombre: nombre.trim(), categoria, unidad: unidad.trim() })
       onDone()
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
   }
 
   return (
-    <Modal title="Nuevo insumo" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} />}>
+    <Modal title="Nuevo insumo" onClose={guardando ? () => {} : onClose} footer={<Footer onClose={guardando ? () => {} : onClose} guardando={guardando} />}>
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <h3>Datos del insumo</h3>
         <div className="form-grid">
@@ -1283,10 +1509,10 @@ export function MovimientoInsumoForm({
   onDone: () => void
   onClose: () => void
 }) {
-  const [fecha, setFecha] = useState(hoy())
+  const [fecha, setFecha] = useState(hoyOperativo())
   const [tipo, setTipo] = useState("ENTRADA")
   const [cantidad, setCantidad] = useState("")
-  const [deposito, setDeposito] = useState("Depósito Norte")
+  const [deposito, setDeposito] = useState("")
   const [referencia, setReferencia] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
@@ -1296,16 +1522,19 @@ export function MovimientoInsumoForm({
     setGuardando(true)
     setError(null)
     try {
+      const valor = cantidadOperativa(cantidad, 3, tipo === "AJUSTE")
+      if (tipo === "AJUSTE" ? Number(valor) === 0 : Number(valor) <= 0) throw new Error("Ingresá una cantidad válida distinta de cero")
+      if (!deposito.trim()) throw new Error("Ingresá el depósito")
       await apiPost(`/insumos/${insumoId}/movimientos`, {
         fecha,
         tipo,
-        cantidad: dec(limpiarMonto(cantidad), 3),
-        deposito,
+        cantidad: valor,
+        deposito: deposito.trim(),
         referencia: referencia || undefined,
       })
       onDone()
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
@@ -1314,8 +1543,8 @@ export function MovimientoInsumoForm({
   return (
     <Modal
       title={`Movimiento · ${insumoNombre}`}
-      onClose={onClose}
-      footer={<Footer onClose={onClose} guardando={guardando} />}
+      onClose={guardando ? () => {} : onClose}
+      footer={<Footer onClose={guardando ? () => {} : onClose} guardando={guardando} />}
     >
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <h3>Datos del movimiento</h3>
@@ -1345,15 +1574,16 @@ export function MovimientoInsumoForm({
             <input value={referencia} onChange={(e) => setReferencia(e.target.value)} />
           </label>
         </div>
+        {tipo === "AJUSTE" && <p className="hint">El ajuste suma o resta al stock: usá un valor negativo para descontar.</p>}
         <FormError error={error} />
       </form>
     </Modal>
   )
 }
 
-export function MovimientoCerealForm({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
-  const [fecha, setFecha] = useState(hoy())
-  const [cultivo, setCultivo] = useState("SOJA")
+export function MovimientoCerealForm({ onDone, onClose, cultivoInicial }: { onDone: () => void; onClose: () => void; cultivoInicial?: string }) {
+  const [fecha, setFecha] = useState(hoyOperativo())
+  const [cultivo, setCultivo] = useState(cultivoInicial ?? "SOJA")
   const [tipo, setTipo] = useState("INGRESO")
   const [kgMov, setKgMov] = useState("")
   const [observaciones, setObservaciones] = useState("")
@@ -1365,16 +1595,18 @@ export function MovimientoCerealForm({ onDone, onClose }: { onDone: () => void; 
     setGuardando(true)
     setError(null)
     try {
+      const kg = cantidadOperativa(kgMov, 2)
+      if (Number(kg) <= 0) throw new Error("Los kilogramos deben ser mayores a cero")
       await apiPost("/cereal/movimientos", {
         fecha,
         cultivo,
         tipo,
-        kg: dec(limpiarMonto(kgMov)),
+        kg,
         observaciones: observaciones || undefined,
       })
       onDone()
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
@@ -1383,8 +1615,8 @@ export function MovimientoCerealForm({ onDone, onClose }: { onDone: () => void; 
   return (
     <Modal
       title="Movimiento de cereal"
-      onClose={onClose}
-      footer={<Footer onClose={onClose} guardando={guardando} />}
+      onClose={guardando ? () => {} : onClose}
+      footer={<Footer onClose={guardando ? () => {} : onClose} guardando={guardando} />}
     >
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <h3>Datos del movimiento</h3>
@@ -1437,21 +1669,23 @@ export function EstablecimientoForm({ onDone, onClose }: { onDone: () => void; o
     setGuardando(true)
     setError(null)
     try {
+      const ha = cantidadOperativa(hectareas, 2)
+      if (!nombre.trim() || !localidad.trim() || Number(ha) <= 0) throw new Error("Completá nombre, localidad y hectáreas mayores a cero")
       await apiPost("/campos/establecimientos", {
-        nombre,
-        localidad,
-        hectareas: dec(limpiarMonto(hectareas)),
+        nombre: nombre.trim(),
+        localidad: localidad.trim(),
+        hectareas: ha,
       })
       onDone()
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
   }
 
   return (
-    <Modal title="Nuevo campo" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} />}>
+    <Modal title="Nuevo campo" onClose={guardando ? () => {} : onClose} footer={<Footer onClose={guardando ? () => {} : onClose} guardando={guardando} />}>
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <h3>Datos del establecimiento</h3>
         <div className="form-grid">
@@ -1497,27 +1731,25 @@ export function LoteForm({
     setGuardando(true)
     setError(null)
     try {
-      const lote = await apiPost<{ id: string }>(`/campos/establecimientos/${establecimientoId}/lotes`, {
-        nombre,
-        hectareas: dec(limpiarMonto(hectareas)),
-      })
+      const ha = cantidadOperativa(hectareas, 2)
+      if (!nombre.trim() || Number(ha) <= 0) throw new Error("Ingresá nombre y superficie mayores a cero")
+      let siembra
       if (campaniaId) {
-        await apiPost(`/campos/lotes/${lote.id}/campanias`, {
-          campaniaId,
-          cultivo,
-          sembradoHa: dec(limpiarMonto(sembradoHa || hectareas)),
-        })
+        const sembrado = cantidadOperativa(sembradoHa || hectareas, 2)
+        if (Number(sembrado) <= 0 || Number(sembrado) > Number(ha)) throw new Error("La superficie sembrada debe ser mayor a cero y no superar la del lote")
+        siembra = { campaniaId, cultivo, sembradoHa: sembrado }
       }
+      await apiPost(`/campos/establecimientos/${establecimientoId}/lotes`, { nombre: nombre.trim(), hectareas: ha, siembra })
       onDone()
     } catch (err) {
-      setError(errorDe(err))
+      setError(err instanceof Error ? err.message : errorDe(err))
     } finally {
       setGuardando(false)
     }
   }
 
   return (
-    <Modal title="Asociar lote" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} />}>
+    <Modal title="Asociar lote" onClose={guardando ? () => {} : onClose} footer={<Footer onClose={guardando ? () => {} : onClose} guardando={guardando} disabled={campanias.loading || !!campanias.error} />}>
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <h3>Datos del lote</h3>
         <div className="form-grid">
@@ -1560,6 +1792,7 @@ export function LoteForm({
             />
           </label>
         </div>
+        <ErrorCargaOperativa error={campanias.error} reload={campanias.reload} />
         <FormError error={error} />
       </form>
     </Modal>
@@ -1586,7 +1819,7 @@ export function NuevoCampaniaForm({ onDone, onClose }: { onDone: () => void; onC
   }
 
   return (
-    <Modal title="Nueva campaña" onClose={onClose} footer={<Footer onClose={onClose} guardando={guardando} />}>
+    <Modal title="Nueva campaña" onClose={guardando ? () => {} : onClose} footer={<Footer onClose={guardando ? () => {} : onClose} guardando={guardando} />}>
       <form id="campo-form" className="form-section" onSubmit={guardar}>
         <div className="form-grid">
           <label className="full">

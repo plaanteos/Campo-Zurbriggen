@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import type { Establecimiento } from "../lib/types"
+import type { Campania, Establecimiento } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
 import { ETIQUETA_CULTIVO, numero } from "../lib/format"
 import { Badge, Button, ErrorState, Icon, Loading, PageHeader } from "../components/ui"
@@ -7,6 +7,7 @@ import { EstablecimientoForm, LoteForm, NuevoCampaniaForm, SiembraForm } from ".
 
 export function Campos() {
   const { data, loading, error, reload } = useApiData<Establecimiento[]>("/campos/establecimientos")
+  const campaniasApi = useApiData<Campania[]>("/campos/campanias")
   const [selected, setSelected] = useState(0)
   const [nuevo, setNuevo] = useState(false)
   const [nuevoLote, setNuevoLote] = useState(false)
@@ -27,18 +28,16 @@ export function Campos() {
   )
 
   const lotes = f?.lotes ?? []
-  const nombresCampania = [
-    ...new Set(establecimientos.flatMap((e) => e.lotes.flatMap((l) => (l.campanias ?? []).map((c) => c.campania.nombre)))),
-  ]
-    .sort()
-    .reverse()
-  const campania = campaniaSel || nombresCampania[0]
+  const nombresCampania = (campaniasApi.data ?? []).map((c) => c.nombre)
+  const campania = nombresCampania.includes(campaniaSel) ? campaniaSel : nombresCampania[0]
   const siembraDe = (l: (typeof lotes)[number]) => (l.campanias ?? []).find((c) => c.campania.nombre === campania)
   const superficies = lotes.reduce((acc, l) => acc + Number(l.hectareas), 0)
   const implantada = lotes.reduce((acc, l) => acc + Number(siembraDe(l)?.sembradoHa ?? 0), 0)
 
   if (loading && !data) return <div className="content"><Loading /></div>
   if (error) return <div className="content"><ErrorState error={error} onRetry={reload} /></div>
+  if (campaniasApi.loading && !campaniasApi.data) return <div className="content"><Loading /></div>
+  if (campaniasApi.error) return <div className="content"><ErrorState error={campaniasApi.error} onRetry={campaniasApi.reload} /></div>
 
   return (
     <div className="content">
@@ -181,7 +180,7 @@ export function Campos() {
           onClose={() => setNuevaCampania(false)}
           onDone={() => {
             setNuevaCampania(false)
-            void reload()
+            void campaniasApi.reload()
           }}
         />
       )}
@@ -192,6 +191,7 @@ export function Campos() {
           onDone={() => {
             setSiembra(null)
             void reload()
+            void campaniasApi.reload()
           }}
         />
       )}

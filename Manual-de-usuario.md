@@ -6,7 +6,7 @@ Agrogestión es el sistema de gestión del establecimiento. Reúne en un solo lu
 
 1. Abrí la dirección del sistema en el navegador (Chrome, Edge o Firefox).
 2. Escribí tu **correo** y tu **contraseña**.
-3. Podés tocar el ícono del ojo para ver la contraseña mientras la escribís.
+3. Podés tocar el ícono del ojo para ver la contraseña mientras la escribís. Si desmarcás **Recordarme**, la sesión se conserva solo en esa pestaña mientras esté abierta.
 4. Tocá **Ingresar**.
 
 Para salir, usá el botón **Cerrar sesión** (ícono de salida) al pie del menú lateral. La sesión también se cierra sola cuando vence; en ese caso hay que volver a ingresar.
@@ -25,11 +25,12 @@ Las secciones de Facturación, Procesar documentos, Pagos, Cheques, Cuentas corr
 ## 2. Cómo está organizada la pantalla
 
 - **Menú lateral (izquierda):** agrupa las secciones en General, Operaciones, Stock, Administración, Finanzas y Sistema. El botón de las tres rayas lo achica. En el celular se abre desde ese mismo botón.
-- **Barra superior:** muestra dónde estás, el buscador, las notificaciones y tu usuario.
-- **Notificaciones (campana):** recuerdan revisar los vencimientos y el control de stock.
+- **Barra superior:** muestra dónde estás, un buscador de secciones, los recordatorios y tu usuario. Escribí el nombre de una sección y elegí un resultado para abrirla.
+- **Recordatorios (campana):** sugieren revisar los vencimientos y el control de stock; no son alertas personalizadas.
 - **Botón principal de cada sección:** arriba a la derecha (por ejemplo "Nuevo remito"). Abre un formulario.
 
 En los formularios, los campos marcados con **\*** son obligatorios. Si falta alguno o hay un dato inválido, el sistema lo avisa y no guarda.
+Para cantidades e importes, usá coma para los decimales y punto para los miles (por ejemplo, `1.234,50`).
 
 ## 3. Inicio
 
@@ -53,6 +54,7 @@ Registra las labores realizadas, propias o contratadas (siembra, fumigación, co
 1. Tocá **Nuevo servicio**.
 2. Completá fecha, labor, tipo, estado y costo.
 3. Si corresponde, elegí el campo/lote y el proveedor, y agregá observaciones.
+4. En el listado podés editar un servicio o eliminarlo después de confirmar.
 
 ## 6. Cosechas y entregas
 
@@ -62,6 +64,8 @@ Una **cosecha** es un cultivo de una campaña (por ejemplo, Trigo 2024/2025). Ca
 2. **Nueva cosecha:** elegí campaña, cultivo, campo, lote y hectáreas sembradas. Repetí para agregar más lotes a la misma cosecha.
 3. **Registrar camión:** completá fecha, patente, kilogramos, estado y, si querés, transportista y destino. Con **Guardar y cargar otro camión** cargás varios seguidos.
 4. Cuando el camión llega, tocá **Entregar**: los kilos pasan al stock de cereal.
+
+Para importar viajes históricos desde un archivo `.xlsx`, elegí **Importar Excel** en Cosechas, seleccioná una hoja y asigná cada ubicación a una siembra existente. Revisá y seleccioná individualmente las filas válidas y elegí si están en tránsito o entregadas; estas últimas generan ingresos de stock. La importación se cancela completa si detecta posibles duplicados. Las tolvas, ventas, filas sin patente válida y otros datos inconsistentes requieren revisión manual y no se importan como viajes. El factor se conserva solo en trigo y girasol; no se usa para calcular liquidaciones automáticamente.
 
 Para consultar una cosecha completa:
 
@@ -88,6 +92,8 @@ Controla los kilogramos de cada cultivo.
 1. Tocá **Registrar movimiento**.
 2. Completá fecha, cultivo, tipo (entrada o salida), kilogramos y observaciones.
 
+El historial permite consultar los movimientos de cereal registrados.
+
 ## 9. Remitos
 
 Comprobantes de compra, entrega y traslado.
@@ -107,7 +113,8 @@ Gestiona los comprobantes recibidos (compras) y emitidos (ventas).
 4. Los remitos pendientes de ese tercero aparecen para tildar: el **neto** sale de la suma de los seleccionados.
 5. El **IVA (21 %)** se calcula solo para facturas tipo A. El **total** se calcula automáticamente.
 
-Estados de una factura: **pendiente**, **parcial** (con pagos incompletos) y **pagada**. En el listado podés filtrar y navegar por páginas.
+Estados de una factura: **pendiente**, **parcial** (con pagos incompletos) y **pagada**. En el listado podés buscar comprobantes.
+Abrí el detalle para revisar sus datos. Los comprobantes sin pagos y no anulados pueden anularse después de confirmar.
 
 ## 11. Procesar documentos *(Administrador)*
 
@@ -150,7 +157,7 @@ Muestra el saldo y los movimientos de cada cliente o proveedor.
 
 - Elegí un tercero para ver su detalle.
 - **Registrar pago:** carga un pago o cobro desde acá.
-- **Exportar extracto:** descarga el detalle de movimientos.
+- **Imprimir extracto:** abre el detalle para imprimirlo o guardarlo como PDF desde el navegador.
 
 ## 15. Informes y reportes *(Administrador)*
 

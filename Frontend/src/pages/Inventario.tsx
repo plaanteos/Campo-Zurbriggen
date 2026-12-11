@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react"
-import type { Insumo, MovimientoInsumo, StockCereal } from "../lib/types"
+import { useEffect, useMemo, useState } from "react"
+import type { Insumo, MovimientoCereal, MovimientoInsumo, StockCereal } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
-import { ETIQUETA_CATEGORIA, ETIQUETA_CULTIVO, fecha, kg, numero, tn } from "../lib/format"
+import { ETIQUETA_CATEGORIA, ETIQUETA_CULTIVO, kg, numero, tn } from "../lib/format"
 import {
   Badge,
   ErrorState,
@@ -15,6 +15,11 @@ import {
 import { Modal } from "../components/Modal"
 import { InsumoForm, MovimientoCerealForm, MovimientoInsumoForm } from "../components/forms"
 
+const fecha = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("es-AR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" })
+}
+
 function estadoStock(stock: number): { label: string; tone: BadgeTone } {
   if (stock <= 0) return { label: "Reponer", tone: "danger" }
   if (stock < 200) return { label: "Stock bajo", tone: "warning" }
@@ -22,7 +27,7 @@ function estadoStock(stock: number): { label: string; tone: BadgeTone } {
 }
 
 function HistorialInsumos({ onClose }: { onClose: () => void }) {
-  const { data, loading, error } = useApiData<(MovimientoInsumo & { insumo: { nombre: string; unidad: string } })[]>(
+  const { data, loading, error, reload } = useApiData<(MovimientoInsumo & { insumo: { nombre: string; unidad: string } })[]>(
     "/insumos/movimientos",
   )
   return (
@@ -31,7 +36,7 @@ function HistorialInsumos({ onClose }: { onClose: () => void }) {
         {loading ? (
           <Loading />
         ) : error ? (
-          <ErrorState error={error} />
+          <ErrorState error={error} onRetry={reload} />
         ) : (
           <table>
             <thead>
@@ -62,8 +67,27 @@ function HistorialInsumos({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
         )}
-        {(data ?? []).length === 0 && !loading && <p className="table-empty">Sin movimientos.</p>}
+        {(data ?? []).length === 0 && !loading && !error && <p className="table-empty">Sin movimientos.</p>}
       </div>
+    </Modal>
+  )
+}
+
+function HistorialCereal({ onClose }: { onClose: () => void }) {
+  const { data, loading, error, reload } = useApiData<MovimientoCereal[]>("/cereal/movimientos")
+  return (
+    <Modal title="Historial de movimientos de cereal" eyebrow="STOCK" onClose={onClose} wide>
+      {loading && !data ? <Loading /> : error ? <ErrorState error={error} onRetry={reload} /> : (
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>FECHA</th><th>CULTIVO</th><th>TIPO</th><th className="right">CANTIDAD</th><th>OBSERVACIONES</th></tr></thead>
+            <tbody>{(data ?? []).map((m) => (
+              <tr key={m.id}><td>{fecha(m.fecha)}</td><td>{ETIQUETA_CULTIVO[m.cultivo] ?? m.cultivo}</td><td>{m.tipo}</td><td className="right">{kg(m.kg)}</td><td>{m.observaciones ?? "—"}</td></tr>
+            ))}</tbody>
+          </table>
+          {!data?.length && <p className="table-empty">Sin movimientos.</p>}
+        </div>
+      )}
     </Modal>
   )
 }
@@ -75,6 +99,15 @@ export function Inventario({ cereal = false }: { cereal?: boolean }) {
   const [nuevo, setNuevo] = useState(false)
   const [movimiento, setMovimiento] = useState<Insumo | null>(null)
   const [historial, setHistorial] = useState(false)
+  const [cultivoInicial, setCultivoInicial] = useState<string | undefined>()
+
+  useEffect(() => {
+    setBusqueda("")
+    setNuevo(false)
+    setMovimiento(null)
+    setHistorial(false)
+    setCultivoInicial(undefined)
+  }, [cereal])
 
   const insumosFiltrados = useMemo(
     () =>
@@ -106,11 +139,11 @@ export function Inventario({ cereal = false }: { cereal?: boolean }) {
         title={cereal ? "Stock de cereal" : "Inventario de insumos"}
         subtitle={
           cereal
-            ? "Existencias disponibles, comprometidas y entregadas por ubicación"
+            ? "Ingresos, egresos y existencias por cultivo"
             : "Control de existencias y trazabilidad de movimientos"
         }
         action={cereal ? "Registrar movimiento" : "Nuevo insumo"}
-        onAction={() => setNuevo(true)}
+        onAction={() => { setCultivoInicial(undefined); setNuevo(true) }}
       />
       <div className="inventory-layout">
         <aside className="inventory-aside">
@@ -146,11 +179,9 @@ export function Inventario({ cereal = false }: { cereal?: boolean }) {
               </>
             )}
           </ul>
-          {!cereal && (
-            <button className="full-link" onClick={() => setHistorial(true)}>
-              Ver historial de movimientos <Icon name="arrow" size={14} />
-            </button>
-          )}
+          <button className="full-link" onClick={() => setHistorial(true)}>
+            Ver historial de movimientos <Icon name="arrow" size={14} />
+          </button>
         </aside>
         <div className="table-panel inventory-table">
           <Filters
@@ -192,8 +223,8 @@ export function Inventario({ cereal = false }: { cereal?: boolean }) {
                           </Badge>
                         </td>
                         <td>
-                          <button className="icon-button">
-                            <Icon name="more" />
+                          <button className="icon-button" title="Registrar movimiento" aria-label={`Registrar movimiento de ${ETIQUETA_CULTIVO[c.cultivo] ?? c.cultivo}`} onClick={() => { setCultivoInicial(c.cultivo); setNuevo(true) }}>
+                            <Icon name="plus" />
                           </button>
                         </td>
                       </tr>
@@ -242,6 +273,7 @@ export function Inventario({ cereal = false }: { cereal?: boolean }) {
                           <button
                             className="icon-button"
                             title="Registrar movimiento"
+                            aria-label={`Registrar movimiento de ${i.nombre}`}
                             onClick={() => setMovimiento(i)}
                           >
                             <Icon name="plus" />
@@ -271,6 +303,7 @@ export function Inventario({ cereal = false }: { cereal?: boolean }) {
       )}
       {nuevo && cereal && (
         <MovimientoCerealForm
+          cultivoInicial={cultivoInicial}
           onClose={() => setNuevo(false)}
           onDone={() => {
             setNuevo(false)
@@ -289,7 +322,7 @@ export function Inventario({ cereal = false }: { cereal?: boolean }) {
           }}
         />
       )}
-      {historial && <HistorialInsumos onClose={() => setHistorial(false)} />}
+      {historial && (cereal ? <HistorialCereal onClose={() => setHistorial(false)} /> : <HistorialInsumos onClose={() => setHistorial(false)} />)}
     </div>
   )
 }

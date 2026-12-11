@@ -9,12 +9,13 @@ const BENEFICIOS = [
   "Cosechas, servicios e inventario en tiempo real",
 ]
 
-export function Login({ onLogin }: { onLogin: (sesion: Sesion, token: string) => void }) {
+export function Login({ onLogin }: { onLogin: (sesion: Sesion, token: string, recordar: boolean) => void }) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [cargando, setCargando] = useState(false)
   const [verClave, setVerClave] = useState(false)
+  const [recordar, setRecordar] = useState(true)
 
   const ingresar = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -25,7 +26,7 @@ export function Login({ onLogin }: { onLogin: (sesion: Sesion, token: string) =>
         email,
         password,
       })
-      onLogin(res.usuario, res.token)
+      onLogin(res.usuario, res.token, recordar)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo conectar con el servidor")
     } finally {
@@ -130,7 +131,7 @@ export function Login({ onLogin }: { onLogin: (sesion: Sesion, token: string) =>
 
             <div className="login-row">
               <label className="login-check">
-                <input type="checkbox" defaultChecked />
+                <input type="checkbox" checked={recordar} onChange={(e) => setRecordar(e.target.checked)} />
                 <span>Recordarme</span>
               </label>
               <button

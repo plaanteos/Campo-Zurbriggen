@@ -1,7 +1,7 @@
 import type { Dashboard as DashboardData } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
-import { ETIQUETA_CULTIVO, fechaCorta, hora, money, num, numero, tn } from "../lib/format"
-import { Badge, Button, ErrorState, Icon, Loading, type IconName } from "../components/ui"
+import { ETIQUETA_CULTIVO, fechaCorta, fechaCortaLocal, hora, money, num, numero, tn } from "../lib/format"
+import { Badge, ErrorState, Icon, Loading, type IconName } from "../components/ui"
 
 const ICONO_ENTIDAD: Record<string, IconName> = {
   Factura: "invoice",
@@ -23,8 +23,11 @@ const ACCION: Record<string, string> = {
 }
 
 function diasHasta(iso: string) {
-  const ms = new Date(iso).getTime() - Date.now()
-  return Math.ceil(ms / (24 * 60 * 60 * 1000))
+  const vencimiento = new Date(iso)
+  const hoy = new Date()
+  const inicioHoy = Date.UTC(hoy.getFullYear(), hoy.getMonth(), hoy.getDate())
+  const inicioVencimiento = Date.UTC(vencimiento.getUTCFullYear(), vencimiento.getUTCMonth(), vencimiento.getUTCDate())
+  return Math.round((inicioVencimiento - inicioHoy) / (24 * 60 * 60 * 1000))
 }
 
 export function Dashboard({
@@ -102,9 +105,11 @@ export function Dashboard({
             <h2>Posición financiera</h2>
             <p>Valores del período en curso</p>
           </div>
-          <button className="text-action" onClick={() => onNavigate("informes")}>
-            Ver informe financiero <Icon name="arrow" size={14} />
-          </button>
+          {rol === "ADMIN" && (
+            <button className="text-action" onClick={() => onNavigate("informes")}>
+              Ver informe financiero <Icon name="arrow" size={14} />
+            </button>
+          )}
         </div>
         <div className="metric-row">
           <div className="metric">
@@ -193,9 +198,11 @@ export function Dashboard({
               )
             })
           )}
-          <button className="full-link" onClick={() => onNavigate("pagos")}>
-            Ver pagos y cobranzas <Icon name="arrow" size={14} />
-          </button>
+          {rol === "ADMIN" && (
+            <button className="full-link" onClick={() => onNavigate("pagos")}>
+              Ver pagos y cobranzas <Icon name="arrow" size={14} />
+            </button>
+          )}
         </section>
         <section className="panel stock-summary">
           <div className="section-head">
@@ -254,7 +261,6 @@ export function Dashboard({
               <h2>Actividad reciente</h2>
               <p>Últimos movimientos registrados</p>
             </div>
-            <Button variant="ghost">Ver historial</Button>
           </div>
           {(d?.actividades ?? []).length === 0 ? (
             <p className="hint">Todavía no hay actividad registrada.</p>
@@ -271,7 +277,7 @@ export function Dashboard({
                   </span>
                 </div>
                 <div>
-                  <b>{fechaCorta(a.createdAt)}</b>
+                  <b>{fechaCortaLocal(a.createdAt)}</b>
                   <span>{hora(a.createdAt)}</span>
                 </div>
               </div>

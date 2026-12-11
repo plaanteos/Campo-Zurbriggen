@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react"
+import { apiDelete } from "../lib/api"
 import type { Servicio } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
-import { ETIQUETA_CULTIVO, ETIQUETA_ESTADO_SERVICIO, fecha, money, num, numero } from "../lib/format"
+import { ETIQUETA_CULTIVO, ETIQUETA_ESTADO_SERVICIO, money, num, numero } from "../lib/format"
 import {
   Badge,
+  Button,
   ErrorState,
   Filters,
-  Icon,
   Loading,
   PageHeader,
   Pagination,
@@ -19,11 +20,17 @@ const TONO: Record<string, BadgeTone> = {
   EN_EJECUCION: "info",
   FINALIZADO: "success",
 }
+const fecha = (iso: string) => {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("es-AR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" })
+}
 
 export function Servicios() {
   const { data, loading, error, reload } = useApiData<Servicio[]>("/servicios")
   const [busqueda, setBusqueda] = useState("")
-  const [nuevo, setNuevo] = useState(false)
+  const [formulario, setFormulario] = useState<"nuevo" | Servicio | null>(null)
+  const [borrando, setBorrando] = useState<string | null>(null)
+  const [errorAccion, setErrorAccion] = useState<string | null>(null)
 
   const servicios = useMemo(
     () =>
@@ -35,11 +42,9 @@ export function Servicios() {
     [data, busqueda],
   )
 
-  const inicioMes = new Date()
-  inicioMes.setDate(1)
-  inicioMes.setHours(0, 0, 0, 0)
-
-  const delMes = servicios.filter((s) => new Date(s.fecha) >= inicioMes)
+  const ahora = new Date()
+  const mesActual = `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, "0")}`
+  const delMes = servicios.filter((s) => s.fecha.slice(0, 7) === mesActual)
   const costoTotal = servicios.reduce((acc, s) => acc + num(s.costo), 0)
   const superficie = servicios.reduce(
     (acc, s) => acc + num(s.loteCampania?.sembradoHa ?? 0),
@@ -53,8 +58,9 @@ export function Servicios() {
         title="Servicios agropecuarios"
         subtitle="Planificación y control de labores propias y contratadas"
         action="Nuevo servicio"
-        onAction={() => setNuevo(true)}
+        onAction={() => setFormulario("nuevo")}
       />
+      {errorAccion && <p className="form-error" role="alert">{errorAccion}</p>}
       <div className="summary-line compact-summary">
         <div>
           <span>Trabajos del mes</span>
@@ -110,7 +116,7 @@ export function Servicios() {
                         <small>{ETIQUETA_CULTIVO[s.loteCampania.cultivo] ?? s.loteCampania.cultivo}</small>
                       )}
                     </td>
-                    <td>{s.tercero?.nombre ?? "Equipo propio"}</td>
+                    <td>{s.tercero?.nombre ?? (s.tipo === "PROPIO" ? "Equipo propio" : "Sin asignar")}</td>
                     <td className="right amount">
                       {s.loteCampania ? `${numero(s.loteCampania.sembradoHa, 0)} ha` : "—"}
                     </td>
@@ -120,9 +126,20 @@ export function Servicios() {
                       <Badge tone={TONO[s.estado]}>{ETIQUETA_ESTADO_SERVICIO[s.estado]}</Badge>
                     </td>
                     <td>
-                      <button className="icon-button">
-                        <Icon name="more" />
-                      </button>
+                      <Button variant="ghost" disabled={!!borrando} onClick={() => setFormulario(s)}>Editar</Button>
+                      <Button variant="ghost" disabled={!!borrando} onClick={async () => {
+                        if (!confirm(`¿Eliminar el servicio "${s.labor}"?`)) return
+                        setBorrando(s.id)
+                        setErrorAccion(null)
+                        try {
+                          await apiDelete(`/servicios/${s.id}`)
+                          await reload()
+                        } catch (e) {
+                          setErrorAccion(e instanceof Error ? e.message : "No se pudo eliminar el servicio")
+                        } finally {
+                          setBorrando(null)
+                        }
+                      }}>{borrando === s.id ? "Eliminando..." : "Eliminar"}</Button>
                     </td>
                   </tr>
                 ))}
@@ -133,11 +150,12 @@ export function Servicios() {
         )}
         <Pagination total={`Mostrando ${servicios.length} servicios`} />
       </div>
-      {nuevo && (
+      {formulario && (
         <ServicioForm
-          onClose={() => setNuevo(false)}
+          inicial={formulario === "nuevo" ? undefined : formulario}
+          onClose={() => setFormulario(null)}
           onDone={() => {
-            setNuevo(false)
+            setFormulario(null)
             void reload()
           }}
         />

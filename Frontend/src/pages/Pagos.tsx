@@ -6,7 +6,6 @@ import {
   Badge,
   ErrorState,
   Filters,
-  Icon,
   Loading,
   PageHeader,
   Pagination,
@@ -26,11 +25,11 @@ export function Pagos() {
     [data, busqueda],
   )
 
-  const inicioMes = new Date()
-  inicioMes.setDate(1)
-  inicioMes.setHours(0, 0, 0, 0)
+  const hoyLocal = new Date()
+  const mesActual = `${hoyLocal.getFullYear()}-${String(hoyLocal.getMonth() + 1).padStart(2, "0")}`
+  // Las fechas de negocio llegan en UTC: se comparan por día calendario.
 
-  const delMes = pagos.filter((p) => new Date(p.fecha) >= inicioMes)
+  const delMes = pagos.filter((p) => p.fecha.slice(0, 7) === mesActual)
   const emitidos = delMes.filter((p) => p.sentido === "EMITIDO").reduce((a, p) => a + num(p.monto), 0)
   const recibidos = delMes.filter((p) => p.sentido === "RECIBIDO").reduce((a, p) => a + num(p.monto), 0)
   const conCheques = pagos.filter((p) => p.cheques.length > 0).length
@@ -84,7 +83,6 @@ export function Pagos() {
                   <th>COMPROBANTES</th>
                   <th className="right">IMPORTE</th>
                   <th>ESTADO</th>
-                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -107,11 +105,6 @@ export function Pagos() {
                     <td className="right amount">{money(p.monto)}</td>
                     <td>
                       <Badge tone="success">Aplicado</Badge>
-                    </td>
-                    <td>
-                      <button className="icon-button">
-                        <Icon name="more" />
-                      </button>
                     </td>
                   </tr>
                 ))}

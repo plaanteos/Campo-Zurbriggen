@@ -136,6 +136,14 @@ export interface Cosecha {
   fecha: string;
   loteCampaniaId: string;
   kg: string;
+  fechaTransporte: string | null;
+  humedad: string | null;
+  cartaPorte: string | null;
+  kgTransporte: string | null;
+  kgLimpios: string | null;
+  factor: string | null;
+  equipoTrilla: string | null;
+  observaciones: string | null;
   estado: "EN_TRANSITO" | "ENTREGADA";
   loteCampania: LoteCampania;
   camion: { patente: string };

@@ -10,12 +10,12 @@ router.use(authorize("ADMIN", "ENCARGADO"));
 
 const servicioSchema = z.object({
   fecha: z.coerce.date(),
-  labor: z.string().min(1),
+  labor: z.string().trim().min(1),
   tipo: z.enum(["PROPIO", "CONTRATADO"]),
   estado: z.enum(["PENDIENTE", "EN_EJECUCION", "FINALIZADO"]).optional(),
   costo: montoSchema,
-  loteCampaniaId: z.string().min(1).optional(),
-  terceroId: z.string().min(1).optional(),
+  loteCampaniaId: z.string().min(1).nullable().optional(),
+  terceroId: z.string().min(1).nullable().optional(),
   observaciones: z.string().optional(),
 });
 

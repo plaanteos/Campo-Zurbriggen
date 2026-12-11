@@ -6,13 +6,13 @@ import {
   Badge,
   ErrorState,
   Filters,
-  Icon,
   Loading,
   PageHeader,
   Pagination,
   type BadgeTone,
 } from "../components/ui"
 import { ChequeForm } from "../components/forms"
+import { ApiError, apiPatch } from "../lib/api"
 
 const TONO: Record<string, BadgeTone> = {
   EN_CARTERA: "warning",
@@ -23,10 +23,43 @@ const TONO: Record<string, BadgeTone> = {
   ANULADO: "neutral",
 }
 
+const ESTADOS: Cheque["estado"][] = [
+  "EN_CARTERA",
+  "DEPOSITADO",
+  "COBRADO",
+  "RECHAZADO",
+  "ENTREGADO",
+  "ANULADO",
+]
+
 export function Cheques() {
   const { data, loading, error, reload } = useApiData<Cheque[]>("/cheques")
   const [busqueda, setBusqueda] = useState("")
   const [nuevo, setNuevo] = useState(false)
+  const [actualizandoId, setActualizandoId] = useState<string | null>(null)
+  const [errorAccion, setErrorAccion] = useState<{ id: string; mensaje: string } | null>(null)
+
+  const cambiarEstado = async (cheque: Cheque, estado: Cheque["estado"]) => {
+    if (estado === cheque.estado) return
+    const nombreEstado = ETIQUETA_ESTADO_CHEQUE[estado]
+    if (!window.confirm(`¿Confirmás cambiar el estado del cheque ${cheque.numero} a “${nombreEstado}”?`)) {
+      return
+    }
+
+    setActualizandoId(cheque.id)
+    setErrorAccion(null)
+    try {
+      await apiPatch(`/cheques/${cheque.id}/estado`, { estado })
+      await reload()
+    } catch (error) {
+      setErrorAccion({
+        id: cheque.id,
+        mensaje: error instanceof ApiError ? error.message : "No se pudo conectar con el servidor. Verificá tu conexión e intentá de nuevo.",
+      })
+    } finally {
+      setActualizandoId(null)
+    }
+  }
 
   const cheques = useMemo(
     () =>
@@ -42,10 +75,18 @@ export function Cheques() {
   const enCartera = suma("EN_CARTERA")
   const depositados = suma("DEPOSITADO")
   const rechazados = cheques.filter((c) => c.estado === "RECHAZADO").length
-  const limite = new Date()
-  limite.setDate(limite.getDate() + 15)
+  // fechaPago llega como fecha UTC; se compara por día calendario para no perder el día actual en UTC-3.
+  const diaLocal = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+  const ahora = new Date()
+  const hoy = diaLocal(ahora)
+  ahora.setDate(ahora.getDate() + 15)
+  const limite = diaLocal(ahora)
   const porVencer = cheques
-    .filter((c) => c.estado === "EN_CARTERA" && new Date(c.fechaPago) <= limite)
+    .filter((c) => {
+      const vencimiento = c.fechaPago.slice(0, 10)
+      return c.estado === "EN_CARTERA" && vencimiento >= hoy && vencimiento <= limite
+    })
     .reduce((acc, c) => acc + num(c.importe), 0)
 
   return (
@@ -94,7 +135,7 @@ export function Cheques() {
                   <th>VENCIMIENTO</th>
                   <th className="right">IMPORTE</th>
                   <th>ESTADO</th>
-                  <th></th>
+                  <th>ACCIONES</th>
                 </tr>
               </thead>
               <tbody>
@@ -113,9 +154,21 @@ export function Cheques() {
                       <Badge tone={TONO[c.estado]}>{ETIQUETA_ESTADO_CHEQUE[c.estado]}</Badge>
                     </td>
                     <td>
-                      <button className="icon-button">
-                        <Icon name="more" />
-                      </button>
+                      <select
+                        id={`estado-cheque-${c.id}`}
+                        className="selectlike"
+                        aria-label={`Cambiar estado de ${c.numero}`}
+                        value={c.estado}
+                        disabled={actualizandoId !== null}
+                        onChange={(event) => void cambiarEstado(c, event.target.value as Cheque["estado"])}
+                      >
+                        {ESTADOS.map((estado) => (
+                          <option key={estado} value={estado}>
+                            {ETIQUETA_ESTADO_CHEQUE[estado]}
+                          </option>
+                        ))}
+                      </select>
+                      {errorAccion?.id === c.id && <small className="form-error" role="alert">{errorAccion.mensaje}</small>}
                     </td>
                   </tr>
                 ))}

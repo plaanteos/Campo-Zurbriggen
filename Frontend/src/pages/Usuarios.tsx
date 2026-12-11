@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import type { Usuario } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
-import { fecha } from "../lib/format"
+import { fechaLocal } from "../lib/format"
 import {
   Badge,
   ErrorState,
@@ -11,7 +11,8 @@ import {
   PageHeader,
   Pagination,
 } from "../components/ui"
-import { ToggleUsuario, UsuarioForm } from "../components/forms"
+import { UsuarioForm } from "../components/forms"
+import { ApiError, apiPatch } from "../lib/api"
 
 const MODULOS: Record<string, string> = {
   ADMIN: "Todos",
@@ -22,6 +23,27 @@ export function Usuarios() {
   const { data, loading, error, reload } = useApiData<Usuario[]>("/usuarios")
   const [busqueda, setBusqueda] = useState("")
   const [nuevo, setNuevo] = useState(false)
+  const [actualizandoId, setActualizandoId] = useState<string | null>(null)
+  const [errorAccion, setErrorAccion] = useState<{ id: string; mensaje: string } | null>(null)
+
+  const cambiarAcceso = async (usuario: Usuario) => {
+    const accion = usuario.activo ? "desactivar" : "activar"
+    if (!window.confirm(`¿Querés ${accion} el acceso de ${usuario.nombre}?`)) return
+
+    setActualizandoId(usuario.id)
+    setErrorAccion(null)
+    try {
+      await apiPatch(`/usuarios/${usuario.id}`, { activo: !usuario.activo })
+      await reload()
+    } catch (error) {
+      setErrorAccion({
+        id: usuario.id,
+        mensaje: error instanceof ApiError ? error.message : "No se pudo conectar con el servidor. Verificá tu conexión e intentá de nuevo.",
+      })
+    } finally {
+      setActualizandoId(null)
+    }
+  }
 
   const usuarios = useMemo(
     () =>
@@ -90,13 +112,21 @@ export function Usuarios() {
                     </td>
                     <td>{u.email}</td>
                     <td>{u.rol === "ADMIN" ? "Administrador" : "Encargado"}</td>
-                    <td>{fecha(u.createdAt)}</td>
+                    <td>{fechaLocal(u.createdAt)}</td>
                     <td>{MODULOS[u.rol]}</td>
                     <td>
                       <Badge tone={u.activo ? "success" : "danger"}>{u.activo ? "Activo" : "Inactivo"}</Badge>
                     </td>
                     <td>
-                      <ToggleUsuario id={u.id} activo={u.activo} onDone={reload} />
+                      <button
+                        className="text-action"
+                        type="button"
+                        disabled={actualizandoId !== null}
+                        onClick={() => void cambiarAcceso(u)}
+                      >
+                        {actualizandoId === u.id ? "Guardando..." : u.activo ? "Desactivar" : "Activar"}
+                      </button>
+                      {errorAccion?.id === u.id && <small className="form-error" role="alert">{errorAccion.mensaje}</small>}
                     </td>
                   </tr>
                 ))}

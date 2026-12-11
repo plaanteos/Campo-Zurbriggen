@@ -12,7 +12,7 @@ const movimientoSchema = z.object({
   fecha: z.coerce.date(),
   cultivo: z.enum(["SOJA", "MAIZ", "TRIGO", "CEBADA", "GIRASOL", "SORGO", "OTRO"]),
   tipo: z.enum(["INGRESO", "EGRESO"]),
-  kg: montoSchema,
+  kg: montoSchema.refine((v) => D(v).greaterThan(0), "Los kilogramos deben ser mayores a cero"),
   observaciones: z.string().optional(),
 });
 

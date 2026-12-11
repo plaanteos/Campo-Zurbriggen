@@ -9,17 +9,23 @@ const router = Router();
 router.use(authorize("ADMIN", "ENCARGADO"));
 
 const insumoSchema = z.object({
-  nombre: z.string().min(1),
+  nombre: z.string().trim().min(1),
   categoria: z.enum(["AGROQUIMICO", "FERTILIZANTE", "SEMILLA", "COMBUSTIBLE", "OTRO"]),
-  unidad: z.string().min(1),
+  unidad: z.string().trim().min(1),
 });
 
 const movimientoSchema = z.object({
   fecha: z.coerce.date(),
   tipo: z.enum(["ENTRADA", "SALIDA", "AJUSTE"]),
-  cantidad: z.coerce.number().positive(),
-  deposito: z.string().min(1),
+  cantidad: z.coerce.number().finite(),
+  deposito: z.string().trim().min(1),
   referencia: z.string().optional(),
+}).refine((d) => d.tipo === "AJUSTE" ? d.cantidad !== 0 : d.cantidad > 0, {
+  message: "La cantidad debe ser positiva; un ajuste puede ser negativo, pero no cero",
+  path: ["cantidad"],
+}).refine((d) => Math.abs(d.cantidad) >= 0.001, {
+  message: "La cantidad mínima es 0,001",
+  path: ["cantidad"],
 });
 
 function calcularStock(movimientos: { tipo: string; cantidad: unknown }[]) {

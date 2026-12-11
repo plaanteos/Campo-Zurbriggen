@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { clearSesion, guardarSesion, leerSesion } from "./lib/api"
 import type { Sesion } from "./lib/types"
 import { Icon, type IconName } from "./components/ui"
@@ -52,6 +52,24 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notifications, setNotifications] = useState(false)
+  const [menuUsuario, setMenuUsuario] = useState(false)
+  const [busqueda, setBusqueda] = useState("")
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const buscar = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault()
+        searchRef.current?.focus()
+      }
+      if (event.key === "Escape") {
+        setBusqueda("")
+        setMenuUsuario(false)
+      }
+    }
+    window.addEventListener("keydown", buscar)
+    return () => window.removeEventListener("keydown", buscar)
+  }, [])
 
   useEffect(() => {
     const cerrar = () => setSesion(null)
@@ -72,8 +90,8 @@ export default function App() {
   if (!sesion) {
     return (
       <Login
-        onLogin={(usuario, token) => {
-          guardarSesion(usuario, token)
+        onLogin={(usuario, token, recordar) => {
+          guardarSesion(usuario, token, recordar)
           setSesion(usuario)
           setActive("dashboard")
         }}
@@ -82,11 +100,18 @@ export default function App() {
   }
 
   const groups = [...new Set(visibles.map((n) => n.group))]
+  const normalizar = (valor: string) => valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  const resultados = busqueda.trim()
+    ? visibles.filter((item) => normalizar(item.label).includes(normalizar(busqueda.trim())))
+    : []
 
   const navigate = (id: string) => {
     if (!visibles.some((n) => n.id === id)) return
     setActive(id)
     setMobileOpen(false)
+    setNotifications(false)
+    setMenuUsuario(false)
+    setBusqueda("")
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
@@ -194,33 +219,77 @@ export default function App() {
             <Icon name="arrow" size={13} />
             <strong>{current.label}</strong>
           </div>
-          <label className="global-search">
-            <Icon name="search" size={17} />
-            <input placeholder="Buscar en todo el sistema..." />
-            <kbd>⌘ K</kbd>
-          </label>
+          <div className="global-search-wrap">
+            <label className="global-search">
+              <Icon name="search" size={17} />
+              <input
+                ref={searchRef}
+                aria-label="Buscar secciones"
+                placeholder="Buscar secciones..."
+                value={busqueda}
+                onChange={(event) => setBusqueda(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && resultados.length === 1) navigate(resultados[0].id)
+                }}
+              />
+              <kbd>Ctrl K</kbd>
+            </label>
+            {busqueda.trim() && (
+              <div className="global-search-results" role="region" aria-label="Resultados de secciones">
+                {resultados.length ? resultados.map((item) => (
+                  <button key={item.id} onClick={() => navigate(item.id)}>{item.label}</button>
+                )) : <span>No se encontraron secciones.</span>}
+              </div>
+            )}
+          </div>
           <div className="top-actions">
             <button
               className="notification-button"
-              onClick={() => setNotifications(!notifications)}
+              aria-label="Abrir recordatorios"
+              aria-expanded={notifications}
+              onClick={() => {
+                setNotifications(!notifications)
+                setMenuUsuario(false)
+              }}
             >
               <Icon name="bell" />
-              <i />
             </button>
-            <div className="top-user">
+            <button
+              className="top-user"
+              aria-label="Abrir menú de usuario"
+              aria-expanded={menuUsuario}
+              onClick={() => {
+                setMenuUsuario(!menuUsuario)
+                setNotifications(false)
+              }}
+            >
               <div>{iniciales(sesion.nombre)}</div>
               <span>
                 <strong>{sesion.nombre}</strong>
                 <small>{sesion.rol === "ADMIN" ? "Administrador" : "Encargado"}</small>
               </span>
               <b>⌄</b>
-            </div>
+            </button>
           </div>
+          {menuUsuario && (
+            <div className="user-popover" role="menu">
+              <div>
+                <strong>{sesion.nombre}</strong>
+                <small>{sesion.rol === "ADMIN" ? "Administrador" : "Encargado"}</small>
+              </div>
+              <button role="menuitem" onClick={() => navigate("ayuda")}>
+                <Icon name="eye" size={16} /> Ayuda
+              </button>
+              <button role="menuitem" onClick={cerrarSesion}>
+                <Icon name="logout" size={16} /> Cerrar sesión
+              </button>
+            </div>
+          )}
           {notifications && (
             <div className="notification-popover">
               <div>
-                <strong>Notificaciones</strong>
-                <button onClick={() => setNotifications(false)}>
+                <strong>Recordatorios</strong>
+                <button aria-label="Cerrar recordatorios" onClick={() => setNotifications(false)}>
                   <Icon name="close" size={16} />
                 </button>
               </div>

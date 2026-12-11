@@ -15,7 +15,7 @@ export class ApiError extends Error {
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return sessionStorage.getItem(TOKEN_KEY) ?? localStorage.getItem(TOKEN_KEY);
 }
 
 export function setToken(token: string) {
@@ -25,15 +25,19 @@ export function setToken(token: string) {
 export function clearSesion() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(SESION_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(SESION_KEY);
 }
 
-export function guardarSesion(sesion: unknown, token: string) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(SESION_KEY, JSON.stringify(sesion));
+export function guardarSesion(sesion: unknown, token: string, recordar = true) {
+  clearSesion();
+  const storage = recordar ? localStorage : sessionStorage;
+  storage.setItem(TOKEN_KEY, token);
+  storage.setItem(SESION_KEY, JSON.stringify(sesion));
 }
 
 export function leerSesion<T>(): T | null {
-  const raw = localStorage.getItem(SESION_KEY);
+  const raw = sessionStorage.getItem(SESION_KEY) ?? localStorage.getItem(SESION_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as T;

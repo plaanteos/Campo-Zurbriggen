@@ -300,7 +300,6 @@ export function PageHeader({
 
 export function Filters({
   search = "Buscar por nombre, número o CUIT...",
-  extra = true,
   value,
   onChange,
 }: {
@@ -319,16 +318,6 @@ export function Filters({
           onChange={(e) => onChange?.(e.target.value)}
         />
       </label>
-      {extra && (
-        <>
-          <button className="selectlike">
-            Estado: Todos <span>⌄</span>
-          </button>
-          <button className="selectlike">
-            <Icon name="calendar" size={15} /> Últimos 30 días <span>⌄</span>
-          </button>
-        </>
-      )}
     </div>
   )
 }
@@ -337,11 +326,6 @@ export function Pagination({ total }: { total: string }) {
   return (
     <div className="pagination">
       <span>{total}</span>
-      <div>
-        <button disabled>‹</button>
-        <button className="active">1</button>
-        <button>›</button>
-      </div>
     </div>
   )
 }

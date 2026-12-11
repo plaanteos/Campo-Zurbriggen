@@ -158,6 +158,11 @@ export function Documentos() {
                   Continuar al registro
                 </Button>
               </div>
+              {(!tipo || !confirmado) && (
+                <p className="document-hint">
+                  Para continuar, {[!tipo && "seleccioná el tipo de documento", !confirmado && "marcá la casilla de confirmación"].filter(Boolean).join(" y ")}.
+                </p>
+              )}
             </div>
           </section>
         </div>

@@ -10,14 +10,19 @@ const router = Router();
 router.use(authorize("ADMIN", "ENCARGADO"));
 
 const establecimientoSchema = z.object({
-  nombre: z.string().min(1),
-  localidad: z.string().min(1),
-  hectareas: z.coerce.number().positive(),
+  nombre: z.string().trim().min(1),
+  localidad: z.string().trim().min(1),
+  hectareas: z.coerce.number().min(0.01),
 });
 
 const loteSchema = z.object({
-  nombre: z.string().min(1),
-  hectareas: z.coerce.number().positive(),
+  nombre: z.string().trim().min(1),
+  hectareas: z.coerce.number().min(0.01),
+  siembra: z.object({
+    campaniaId: z.string().min(1),
+    cultivo: z.enum(["SOJA", "MAIZ", "TRIGO", "CEBADA", "GIRASOL", "SORGO", "OTRO"]),
+    sembradoHa: z.coerce.number().min(0.01),
+  }).optional(),
 });
 
 const campaniaSchema = z.object({
@@ -31,7 +36,7 @@ const campaniaSchema = z.object({
 const asociarSchema = z.object({
   campaniaId: z.string().min(1),
   cultivo: z.enum(["SOJA", "MAIZ", "TRIGO", "CEBADA", "GIRASOL", "SORGO", "OTRO"]),
-  sembradoHa: z.coerce.number().nonnegative(),
+  sembradoHa: z.coerce.number().min(0.01),
   fechaSiembra: z.coerce.date().optional(),
 });
 
@@ -72,15 +77,26 @@ router.patch("/establecimientos/:id", async (req, res) => {
 
 router.post("/establecimientos/:id/lotes", async (req, res) => {
   const d = loteSchema.parse(req.body);
-  const lote = await prisma.lote.create({
-    data: {
-      establecimientoId: req.params.id,
-      nombre: d.nombre,
-      hectareas: D(d.hectareas.toFixed(2)),
-    },
-  });
-  await prisma.auditoria.create({
-    data: { usuarioId: req.usuario!.id, accion: "CREAR", entidad: "Lote", entidadId: lote.id },
+  if (d.siembra && d.siembra.sembradoHa > d.hectareas) {
+    throw new HttpError(400, "Las hectáreas sembradas no pueden superar la superficie del lote");
+  }
+  const lote = await prisma.$transaction(async (tx) => {
+    const creado = await tx.lote.create({
+      data: {
+        establecimientoId: String(req.params.id),
+        nombre: d.nombre,
+        hectareas: D(d.hectareas.toFixed(2)),
+        campanias: d.siembra ? { create: {
+          campaniaId: d.siembra.campaniaId,
+          cultivo: d.siembra.cultivo,
+          sembradoHa: D(d.siembra.sembradoHa.toFixed(2)),
+        } } : undefined,
+      },
+    });
+    await tx.auditoria.create({
+      data: { usuarioId: req.usuario!.id, accion: "CREAR", entidad: "Lote", entidadId: creado.id },
+    });
+    return creado;
   });
   res.status(201).json(lote);
 });
@@ -108,12 +124,17 @@ router.get("/lotes-campania", async (_req, res) => {
 
 router.post("/lotes/:id/campanias", async (req, res) => {
   const d = asociarSchema.parse(req.body);
+  const lote = await prisma.lote.findUnique({ where: { id: String(req.params.id) } });
+  if (!lote) throw new HttpError(404, "Lote no encontrado");
+  if (D(d.sembradoHa).greaterThan(lote.hectareas)) {
+    throw new HttpError(400, "Las hectáreas sembradas no pueden superar la superficie del lote");
+  }
   const previa = await prisma.loteCampania.findUnique({
     where: { loteId_campaniaId: { loteId: String(req.params.id), campaniaId: d.campaniaId } },
-    include: { _count: { select: { cargas: true } } },
+    include: { _count: { select: { cargas: true, servicios: true } } },
   });
-  if (previa && previa.cultivo !== d.cultivo && previa._count.cargas > 0) {
-    throw new HttpError(409, "Ese lote ya tiene camiones cargados con otro cultivo en esa campaña");
+  if (previa && previa.cultivo !== d.cultivo && (previa._count.cargas > 0 || previa._count.servicios > 0)) {
+    throw new HttpError(409, "Ese lote ya tiene cargas o servicios registrados con otro cultivo en esa campaña");
   }
   const fila = await prisma.loteCampania.upsert({
     where: { loteId_campaniaId: { loteId: String(req.params.id), campaniaId: d.campaniaId } },

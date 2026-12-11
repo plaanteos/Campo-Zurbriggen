@@ -2,12 +2,18 @@ import { useMemo, useState } from "react"
 import { apiDelete, apiPatch, leerSesion } from "../lib/api"
 import type { Campania, Cosecha, LoteCampania, Sesion } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
-import { ETIQUETA_CULTIVO, ETIQUETA_ESTADO_CARGA, fecha, kg, num, numero, tn } from "../lib/format"
+import { ETIQUETA_CULTIVO, ETIQUETA_ESTADO_CARGA, kg, num, numero, tn } from "../lib/format"
 import { Badge, Button, ErrorState, Filters, Icon, Loading, PageHeader } from "../components/ui"
-import { CosechaForm, NuevoCampaniaForm, SiembraForm } from "../components/forms"
+import { CargaDatosForm, CosechaForm, NuevoCampaniaForm, SiembraForm } from "../components/forms"
+import { ImportarCosechas } from "../components/ImportarCosechas"
 
 const nombreCultivo = (c: string) => ETIQUETA_CULTIVO[c] ?? c
+const fecha = (iso?: string | null) => {
+  const d = new Date(iso ?? "")
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("es-AR", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" })
+}
 const sumKg = (l: Cosecha[]) => l.reduce((a, c) => a + num(c.kg), 0)
+const sumOpc = (l: Cosecha[], campo: "kgTransporte" | "kgLimpios") => l.reduce((a, c) => a + (c[campo] ? num(c[campo]) : 0), 0)
 const rinde = (total: number, ha: number) => (ha > 0 && total > 0 ? `${numero(total / ha, 0)} kg/ha` : "—")
 
 const agrupar = <T,>(lista: Cosecha[], clave: (c: Cosecha) => string, armar: (k: string, l: Cosecha[]) => T) => {
@@ -19,18 +25,26 @@ const agrupar = <T,>(lista: Cosecha[], clave: (c: Cosecha) => string, armar: (k:
 const exportar = (cargas: Cosecha[], nombre: string) => {
   const celda = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
   const filas = [
-    ["Fecha", "Campo", "Lote", "Campaña", "Cultivo", "Patente", "Transportista", "Kilogramos", "Destino", "Estado"],
+    ["Fecha trilla", "Fecha transporte", "Campo", "Lote", "Campaña", "Cultivo", "Patente", "Carta de porte", "Transportista", "Humedad %", "Kg campo", "Kg transporte", "Kg limpios", "Factor %", "Equipo de trilla", "Destino", "Estado", "Observaciones"],
     ...cargas.map((c) => [
       fecha(c.fecha),
+      c.fechaTransporte ? fecha(c.fechaTransporte) : "",
       c.loteCampania.lote.establecimiento.nombre,
       c.loteCampania.lote.nombre,
       c.loteCampania.campania.nombre,
       nombreCultivo(c.loteCampania.cultivo),
       c.camion.patente,
+      c.cartaPorte ?? "",
       c.transportista?.nombre ?? "",
+      c.humedad ? num(c.humedad) : "",
       num(c.kg),
+      c.kgTransporte ? num(c.kgTransporte) : "",
+      c.kgLimpios ? num(c.kgLimpios) : "",
+      c.factor ? num(c.factor) : "",
+      c.equipoTrilla ?? "",
       c.destino?.nombre ?? "",
       ETIQUETA_ESTADO_CARGA[c.estado],
+      c.observaciones ?? "",
     ]),
   ]
   const csv = "\uFEFF" + filas.map((f) => f.map(celda).join(";")).join("\r\n")
@@ -62,13 +76,14 @@ export function Cosechas() {
   const esAdmin = leerSesion<Sesion>()?.rol === "ADMIN"
 
   const [formulario, setFormulario] = useState<
-    null | "carga" | "cosecha" | "campania" | { carga: { campania: string; cultivo: string } } | { cosecha: { campania?: string; cultivo?: string } }
+    null | "carga" | "cosecha" | "campania" | "importar" | { datos: Cosecha } | { carga: { campania: string; cultivo: string } } | { cosecha: { campania?: string; cultivo?: string } }
   >(null)
   const [seleccion, setSeleccion] = useState<string | null>(null)
   const [filtroCampania, setFiltroCampania] = useState("")
   const [busqueda, setBusqueda] = useState("")
   const [trabajando, setTrabajando] = useState<string | null>(null)
   const [errorAccion, setErrorAccion] = useState<string | null>(null)
+  const [avisoImportacion, setAvisoImportacion] = useState("")
 
   const recargar = async () => {
     await Promise.all([cargasApi.reload(), siembrasApi.reload(), campaniasApi.reload()])
@@ -116,8 +131,8 @@ export function Cosechas() {
     }
   }
 
-  const cargando = (cargasApi.loading && !cargasApi.data) || (siembrasApi.loading && !siembrasApi.data)
-  const falla = cargasApi.error ?? siembrasApi.error
+  const cargando = (cargasApi.loading && !cargasApi.data) || (siembrasApi.loading && !siembrasApi.data) || (campaniasApi.loading && !campaniasApi.data)
+  const falla = cargasApi.error ?? siembrasApi.error ?? campaniasApi.error
 
   const cerrar = () => setFormulario(null)
   const hecho = () => {
@@ -131,11 +146,18 @@ export function Cosechas() {
       {typeof formulario === "object" && formulario && "carga" in formulario && (
         <CosechaForm onClose={cerrar} onDone={hecho} cosecha={formulario.carga} />
       )}
+      {typeof formulario === "object" && formulario && "datos" in formulario && (
+        <CargaDatosForm carga={formulario.datos} onClose={cerrar} onDone={hecho} />
+      )}
       {formulario === "cosecha" && <SiembraForm onClose={cerrar} onDone={hecho} />}
       {typeof formulario === "object" && formulario && "cosecha" in formulario && (
         <SiembraForm onClose={cerrar} onDone={hecho} inicial={formulario.cosecha} />
       )}
       {formulario === "campania" && <NuevoCampaniaForm onClose={cerrar} onDone={hecho} />}
+      {formulario === "importar" && <ImportarCosechas lotes={siembrasApi.data ?? []} onClose={cerrar} onDone={() => {
+        setAvisoImportacion("Los viajes seleccionados se importaron correctamente.")
+        hecho()
+      }} />}
     </>
   )
 
@@ -214,6 +236,23 @@ export function Cosechas() {
             <small>{actual.enTransito} en tránsito</small>
           </div>
         </div>
+        <div className="summary-line">
+          <div>
+            <span>Kilos en campo</span>
+            <strong>{kg(actual.total)}</strong>
+            <small>Pesaje de salida</small>
+          </div>
+          <div>
+            <span>Kilos en transporte</span>
+            <strong>{kg(sumOpc(cargas, "kgTransporte"))}</strong>
+            <small>{cargas.filter((c) => c.kgTransporte).length} de {cargas.length} viajes con dato</small>
+          </div>
+          <div>
+            <span>Kilos limpios</span>
+            <strong>{kg(sumOpc(cargas, "kgLimpios"))}</strong>
+            <small>{cargas.filter((c) => c.kgLimpios).length} de {cargas.length} viajes con dato</small>
+          </div>
+        </div>
 
         <div className="table-panel">
           <h3 className="panel-title">Por lote</h3>
@@ -249,7 +288,7 @@ export function Cosechas() {
                         {esAdmin && l.length === 0 && (
                           <Button
                             variant="ghost"
-                            disabled={trabajando === s.id}
+                            disabled={!!trabajando}
                             onClick={() => {
                               if (confirm("¿Quitar este lote de la cosecha?"))
                                 void accion(s.id, () => apiDelete(`/campos/lotes-campania/${s.id}`))
@@ -349,8 +388,12 @@ export function Cosechas() {
                       <th>FECHA</th>
                       <th>ORIGEN</th>
                       <th>PATENTE</th>
+                      <th>CARTA DE PORTE</th>
                       <th>TRANSPORTISTA</th>
-                      <th className="right">CANTIDAD</th>
+                      <th className="right">KG CAMPO</th>
+                      <th className="right">KG TRANSPORTE</th>
+                      <th className="right">KG LIMPIOS</th>
+                      <th className="right">FACTOR</th>
                       <th>DESTINO</th>
                       <th>ESTADO</th>
                       <th></th>
@@ -366,8 +409,12 @@ export function Cosechas() {
                         <td>
                           <span className="plate">{c.camion.patente}</span>
                         </td>
+                        <td>{c.cartaPorte ?? "—"}</td>
                         <td>{c.transportista?.nombre ?? "—"}</td>
                         <td className="right amount">{kg(c.kg)}</td>
+                        <td className="right amount">{c.kgTransporte ? kg(c.kgTransporte) : "—"}</td>
+                        <td className="right amount">{c.kgLimpios ? kg(c.kgLimpios) : "—"}</td>
+                        <td className="right">{c.factor ? `${numero(num(c.factor), 2)} %` : "—"}</td>
                         <td>{c.destino?.nombre ?? "—"}</td>
                         <td>
                           <Badge tone={c.estado === "ENTREGADA" ? "success" : "info"}>
@@ -375,10 +422,13 @@ export function Cosechas() {
                           </Badge>
                         </td>
                         <td>
+                          <Button variant="ghost" disabled={!!trabajando} onClick={() => setFormulario({ datos: c })}>
+                            Datos
+                          </Button>
                           {c.estado === "EN_TRANSITO" && (
                             <Button
                               variant="ghost"
-                              disabled={trabajando === c.id}
+                              disabled={!!trabajando}
                               onClick={() => void accion(c.id, () => apiPatch(`/cosechas/${c.id}/entregar`, {}))}
                             >
                               {trabajando === c.id ? "..." : "Entregar"}
@@ -387,7 +437,7 @@ export function Cosechas() {
                           {esAdmin && (
                             <Button
                               variant="ghost"
-                              disabled={trabajando === c.id}
+                              disabled={!!trabajando}
                               onClick={() => {
                                 if (confirm(`¿Eliminar el viaje del camión ${c.camion.patente}? Se descuenta del stock si estaba entregado.`))
                                   void accion(c.id, () => apiDelete(`/cosechas/${c.id}`))
@@ -425,6 +475,9 @@ export function Cosechas() {
         action="Registrar camión"
         onAction={() => setFormulario("carga")}
       >
+        <Button variant="secondary" onClick={() => setFormulario("importar")}>
+          Importar Excel
+        </Button>
         <Button variant="secondary" onClick={() => setFormulario("campania")}>
           Nueva campaña
         </Button>
@@ -432,6 +485,7 @@ export function Cosechas() {
           Nueva cosecha
         </Button>
       </PageHeader>
+      {avisoImportacion && <p className="form-ok" role="status">{avisoImportacion}</p>}
       <div className="operation-band">
         <div>
           <span>Cosechas registradas</span>

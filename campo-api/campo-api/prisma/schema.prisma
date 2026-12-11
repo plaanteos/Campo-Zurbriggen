@@ -163,6 +163,14 @@ model CargaCosecha {
   destinoId       String?
   destino         Tercero?           @relation("destinoCarga", fields: [destinoId], references: [id])
   kg              Decimal            @db.Decimal(12, 2)
+  fechaTransporte DateTime?
+  humedad         Decimal?           @db.Decimal(5, 2)
+  cartaPorte      String?
+  kgTransporte    Decimal?           @db.Decimal(12, 2)
+  kgLimpios       Decimal?           @db.Decimal(12, 2)
+  factor          Decimal?           @db.Decimal(5, 2)
+  equipoTrilla    String?
+  observaciones   String?
   estado          EstadoCarga        @default(EN_TRANSITO)
   remitoId        String?            @unique
   remito          Remito?            @relation(fields: [remitoId], references: [id])

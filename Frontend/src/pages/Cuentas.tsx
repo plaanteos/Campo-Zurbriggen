@@ -10,6 +10,7 @@ export function Cuentas() {
   const [terceroId, setTerceroId] = useState("")
   const [direccion, setDireccion] = useState<"COMPRA" | "VENTA">("COMPRA")
   const [nuevoPago, setNuevoPago] = useState(false)
+  const [errorExportacion, setErrorExportacion] = useState<string | null>(null)
 
   useEffect(() => {
     if (!terceroId && terceros.data && terceros.data.length > 0) {
@@ -30,6 +31,74 @@ export function Cuentas() {
 
   const totalDebe = (data?.movimientos ?? []).reduce((acc, m) => acc + num(m.debe), 0)
   const totalHaber = (data?.movimientos ?? []).reduce((acc, m) => acc + num(m.haber), 0)
+
+  const imprimirExtracto = () => {
+    if (!data || !tercero) return
+
+    const ventana = window.open("", "_blank", "width=900,height=700")
+    if (!ventana) {
+      setErrorExportacion("No se pudo abrir la ventana de impresión. Permití las ventanas emergentes e intentá de nuevo.")
+      return
+    }
+
+    const escapar = (valor: string) =>
+      valor.replace(/[&<>"']/g, (caracter) => {
+        const entidades: Record<string, string> = {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        }
+        return entidades[caracter]
+      })
+    const movimientos = data.movimientos
+      .map(
+        (movimiento) => `
+          <tr>
+            <td>${escapar(fecha(movimiento.fecha))}</td>
+            <td>${escapar(movimiento.comprobante)}</td>
+            <td>${escapar(movimiento.comprobante.startsWith("OP") ? "Pago" : movimiento.comprobante.startsWith("RC") ? "Cobro" : "Comprobante")}</td>
+            <td class="number">${num(movimiento.debe) ? escapar(money(movimiento.debe)) : "—"}</td>
+            <td class="number">${num(movimiento.haber) ? escapar(money(movimiento.haber)) : "—"}</td>
+            <td class="number">${escapar(money(movimiento.saldo))}</td>
+          </tr>`,
+      )
+      .join("")
+
+    ventana.document.write(`<!doctype html>
+      <html lang="es">
+        <head>
+          <meta charset="utf-8">
+          <title>Extracto de cuenta corriente</title>
+          <style>
+            body{font:14px Arial,sans-serif;color:#26352b;margin:32px}
+            h1{font-size:20px;margin:0 0 6px}
+            p{color:#58665d;margin:4px 0}
+            table{width:100%;border-collapse:collapse;margin-top:24px}
+            th,td{padding:9px 8px;border-bottom:1px solid #dfe5df;text-align:left}
+            th{background:#f2f5f2;font-size:11px;text-transform:uppercase}
+            .number{text-align:right;white-space:nowrap}
+            tfoot td{font-weight:bold;background:#f2f5f2}
+            @media print{body{margin:12mm}}
+          </style>
+        </head>
+        <body>
+          <h1>Extracto de cuenta corriente</h1>
+          <p>${escapar(direccion === "COMPRA" ? "Proveedor" : "Cliente")}: ${escapar(tercero.nombre)}</p>
+          <p>CUIT: ${escapar(tercero.cuit)}</p>
+          <table>
+            <thead><tr><th>Fecha</th><th>Comprobante</th><th>Concepto</th><th class="number">Débito</th><th class="number">Crédito</th><th class="number">Saldo</th></tr></thead>
+            <tbody>${movimientos || '<tr><td colspan="6">Sin movimientos</td></tr>'}</tbody>
+            <tfoot><tr><td colspan="3">Saldos del período</td><td class="number">${escapar(money(totalDebe))}</td><td class="number">${escapar(money(totalHaber))}</td><td class="number">${escapar(money(data.saldo))}</td></tr></tfoot>
+          </table>
+        </body>
+      </html>`)
+    ventana.document.close()
+    ventana.focus()
+    ventana.print()
+    setErrorExportacion(null)
+  }
 
   return (
     <div className="content">
@@ -72,31 +141,39 @@ export function Cuentas() {
           </select>
         </div>
       </div>
+      {terceros.error && <ErrorState error={terceros.error} onRetry={terceros.reload} />}
       <div className="account-balance">
-        <div>
-          <span>Saldo actual</span>
-          <strong>{money(data?.saldo ?? 0)}</strong>
-          <small>{direccion === "COMPRA" ? "Saldo a pagar" : "Saldo a cobrar"}</small>
-        </div>
-        <div>
-          <span>Movimientos</span>
-          <strong>{data?.movimientos.length ?? 0}</strong>
-          <small>Débitos y créditos del período</small>
-        </div>
-        <div>
-          <span>Último movimiento</span>
-          <strong>{data?.movimientos.length ? fecha(data.movimientos[data.movimientos.length - 1].fecha) : "—"}</strong>
-          <small>{data?.movimientos.length ? data.movimientos[data.movimientos.length - 1].comprobante : "Sin movimientos"}</small>
-        </div>
-        <div className="account-actions">
-          <Button variant="secondary" icon="download" onClick={() => window.print()}>
-            Exportar extracto
-          </Button>
-          <Button icon="plus" onClick={() => setNuevoPago(true)}>
-            Registrar pago
-          </Button>
-        </div>
+        {loading ? (
+          <Loading />
+        ) : !error ? (
+          <>
+            <div>
+              <span>Saldo actual</span>
+              <strong>{money(data?.saldo ?? 0)}</strong>
+              <small>{direccion === "COMPRA" ? "Saldo a pagar" : "Saldo a cobrar"}</small>
+            </div>
+            <div>
+              <span>Movimientos</span>
+              <strong>{data?.movimientos.length ?? 0}</strong>
+              <small>Débitos y créditos del período</small>
+            </div>
+            <div>
+              <span>Último movimiento</span>
+              <strong>{data?.movimientos.length ? fecha(data.movimientos[data.movimientos.length - 1].fecha) : "—"}</strong>
+              <small>{data?.movimientos.length ? data.movimientos[data.movimientos.length - 1].comprobante : "Sin movimientos"}</small>
+            </div>
+            <div className="account-actions">
+              <Button variant="secondary" icon="download" onClick={imprimirExtracto} disabled={!data || Boolean(error)}>
+                Imprimir extracto
+              </Button>
+              <Button icon="plus" onClick={() => setNuevoPago(true)} disabled={!terceroId}>
+                Registrar pago
+              </Button>
+            </div>
+          </>
+        ) : null}
       </div>
+      {errorExportacion && <p className="form-error" role="alert">{errorExportacion}</p>}
       <div className="ledger">
         <div className="ledger-head">
           <div>
@@ -114,7 +191,7 @@ export function Cuentas() {
             </span>
           </div>
         </div>
-        {loading && !data ? (
+        {loading ? (
           <Loading />
         ) : error ? (
           <ErrorState error={error} onRetry={reload} />

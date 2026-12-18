@@ -21,6 +21,7 @@ export interface Remito {
   importe: string;
   estado: "PENDIENTE_FACTURA" | "FACTURADO" | "ANULADO";
   tercero?: { nombre: string; cuit: string };
+  productos: { id: string; descripcion: string }[];
 }
 
 export interface Factura {
@@ -58,8 +59,9 @@ export interface Cheque {
   fechaPago: string;
   librador: string | null;
   cuitLibrador: string | null;
+  destinatario: string | null;
   estado: "EN_CARTERA" | "DEPOSITADO" | "COBRADO" | "RECHAZADO" | "ENTREGADO" | "ANULADO";
-  pago?: { tercero: { nombre: string } } | null;
+  pago?: { sentido: "EMITIDO" | "RECIBIDO"; tercero: { nombre: string } } | null;
 }
 
 export interface Pago {

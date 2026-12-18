@@ -100,8 +100,10 @@ Comprobantes de compra, entrega y traslado.
 
 1. Tocá **Nuevo remito**.
 2. Completá tipo, número, fecha, proveedor o destino e importe.
+3. Si conocés los productos, escribí uno por línea. También podés agregarlos o corregirlos después desde **Ver / editar** en el listado.
 
 El número se ordena solo con el formato `0000-00000000`. Un remito queda **pendiente de factura** hasta que se lo incluye en una factura.
+El detalle de productos es informativo: no cambia el importe ni genera movimientos de stock.
 
 ## 10. Facturación *(Administrador)*
 
@@ -148,8 +150,10 @@ El número de operación se genera solo (**OP-** para pagos emitidos y **RC-** p
 
 Controla la cartera y los vencimientos de cheques propios y de terceros.
 
-- **Registrar cheque:** tipo, banco, número, importe, fechas de emisión y de pago, librador y su CUIT.
-- Estados: **en cartera**, **depositado** y **cobrado**.
+- **Registrar cheque:** tipo, banco, número, importe, fechas de emisión y de pago, librador, CUIT y destinatario cuando corresponda.
+- Filtrá por tipo, banco o mes de pago; el listado muestra cantidad, importe total y acumulado de las filas visibles. Este acumulado incluye todos los estados y **no es el saldo de la cuenta bancaria**.
+- Usá **Editar** junto al destinatario para registrar a quién se entregó un cheque. Es un dato informativo: no crea un pago ni cambia el estado. En un pago emitido se muestra el tercero del pago si no se cargó otro destinatario.
+- Estados: **en cartera**, **depositado**, **cobrado**, **rechazado**, **entregado** y **anulado**. Cambiá el estado por separado según corresponda.
 
 ## 14. Cuentas corrientes *(Administrador)*
 

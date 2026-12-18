@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import type { Remito } from "../lib/types"
 import { useApiData } from "../lib/useApiData"
 import { ETIQUETA_ESTADO_REMITO, fecha, money, num } from "../lib/format"
@@ -12,6 +12,7 @@ import {
   type BadgeTone,
 } from "../components/ui"
 import { RemitoForm } from "../components/forms"
+import { ApiError, apiPatch } from "../lib/api"
 
 const TONO: Record<string, BadgeTone> = {
   PENDIENTE_FACTURA: "warning",
@@ -29,6 +30,26 @@ export function Remitos() {
   const { data, loading, error, reload } = useApiData<Remito[]>("/remitos")
   const [busqueda, setBusqueda] = useState("")
   const [nuevo, setNuevo] = useState(false)
+  const [editando, setEditando] = useState<string | null>(null)
+  const [productos, setProductos] = useState("")
+  const [guardando, setGuardando] = useState(false)
+  const [errorDetalle, setErrorDetalle] = useState<string | null>(null)
+
+  const guardarProductos = async (id: string) => {
+    setGuardando(true)
+    setErrorDetalle(null)
+    try {
+      await apiPatch(`/remitos/${id}/productos`, {
+        productos: productos.split("\n").map((p) => p.trim()).filter(Boolean),
+      })
+      await reload()
+      setEditando(null)
+    } catch (error) {
+      setErrorDetalle(error instanceof ApiError ? error.message : "No se pudo guardar el detalle. Verificá tu conexión.")
+    } finally {
+      setGuardando(false)
+    }
+  }
 
   const remitos = useMemo(
     () =>
@@ -99,11 +120,13 @@ export function Remitos() {
                   <th>PROVEEDOR / DESTINO</th>
                   <th className="right">IMPORTE</th>
                   <th>ESTADO</th>
+                  <th>PRODUCTOS</th>
                 </tr>
               </thead>
               <tbody>
                 {remitos.map((r) => (
-                  <tr key={r.id}>
+                  <Fragment key={r.id}>
+                  <tr>
                     <td>
                       <strong>{r.numero}</strong>
                     </td>
@@ -117,7 +140,30 @@ export function Remitos() {
                     <td>
                       <Badge tone={TONO[r.estado]}>{ETIQUETA_ESTADO_REMITO[r.estado]}</Badge>
                     </td>
+                    <td>
+                      <button type="button" className="btn secondary" disabled={guardando} onClick={() => {
+                        setEditando(editando === r.id ? null : r.id)
+                        setProductos(r.productos.map((p) => p.descripcion).join("\n"))
+                        setErrorDetalle(null)
+                      }}>
+                        {r.productos.length ? `Ver / editar (${r.productos.length})` : "Agregar detalle"}
+                      </button>
+                    </td>
                   </tr>
+                  {editando === r.id && (
+                    <tr><td colSpan={7}>
+                      <div className="form-grid"><label className="full">
+                        Productos del remito {r.numero} (uno por línea)
+                        <textarea value={productos} onChange={(e) => setProductos(e.target.value)} rows={4} disabled={guardando} />
+                      </label></div>
+                      <p className="hint">El detalle no modifica stock ni importe.</p>
+                      {errorDetalle && <p className="form-error" role="alert">{errorDetalle}</p>}
+                      <button type="button" className="btn primary" disabled={guardando} onClick={() => void guardarProductos(r.id)}>
+                        {guardando ? "Guardando..." : "Guardar detalle"}
+                      </button>
+                    </td></tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>

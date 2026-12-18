@@ -15,9 +15,9 @@ Agrogestión reúne información operativa y financiera que suele estar dispersa
 
 ### Administración y finanzas
 
-- **Remitos y facturación:** registro de comprobantes y asociación de remitos pendientes a facturas.
+- **Remitos y facturación:** registro de comprobantes, detalle informativo de productos y asociación de remitos pendientes a facturas.
 - **Pagos y cobranzas:** imputación de operaciones a facturas y seguimiento de saldos.
-- **Cheques y cuentas corrientes:** consulta de cartera, vencimientos y movimientos de clientes y proveedores.
+- **Cheques y cuentas corrientes:** consulta de cartera, vencimientos, destinatarios y movimientos de clientes y proveedores; filtros por tipo, banco y mes.
 - **Inicio e informes:** indicadores de pagos, cobranzas, saldos y vencimientos.
 
 ### Documentos y acceso
@@ -82,6 +82,12 @@ npm run dev
 ```
 
 La API queda disponible en `http://localhost:3000/api`; el estado del servicio se puede consultar en `http://localhost:3000/health`.
+
+### Actualización de producción
+
+Antes de desplegar una versión con migraciones, hacé una copia de seguridad y comprobá que `DATABASE_URL` apunte a la base correcta. Desde `campo-api\campo-api`, ejecutá `npx prisma migrate status` y luego `npx prisma migrate deploy` con la conexión de producción configurada de forma segura, sin publicarla ni guardarla en el repositorio. No uses `migrate dev` en producción. Si el estado muestra migraciones fallidas o inesperadas, detené el despliegue y revisalas primero.
+
+Aplicá primero la migración, desplegá el backend (su compilación regenera el cliente Prisma) y después el frontend. Verificá remitos y cheques una vez desplegados.
 
 ### Frontend
 

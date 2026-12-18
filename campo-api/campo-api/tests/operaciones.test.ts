@@ -7,6 +7,8 @@ import cosechas from "../src/routes/cosechas.routes.js";
 import insumos from "../src/routes/insumos.routes.js";
 import cereal from "../src/routes/cereal.routes.js";
 import servicios from "../src/routes/servicios.routes.js";
+import remitos from "../src/routes/remitos.routes.js";
+import cheques from "../src/routes/cheques.routes.js";
 import { errorHandler } from "../src/middleware/error.js";
 import { prisma } from "../src/lib/prisma.js";
 
@@ -21,6 +23,8 @@ app.use("/cosechas", cosechas);
 app.use("/insumos", insumos);
 app.use("/cereal", cereal);
 app.use("/servicios", servicios);
+app.use("/remitos", remitos);
+app.use("/cheques", cheques);
 app.use(errorHandler);
 const server = app.listen(0, "127.0.0.1");
 await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -42,6 +46,53 @@ function replace(t: any, target: any, key: string, value: any) {
   target[key] = value;
   t.after(() => { target[key] = original; });
 }
+
+test("guarda los productos del remito sin alterar su importe", async (t) => {
+  const create = t.mock.fn(async (args: any) => ({ id: "r", ...args.data }));
+  const audit = t.mock.fn(async () => ({}));
+  replace(t, prisma, "$transaction", async (fn: any) => fn({ remito: { create }, auditoria: { create: audit } }));
+  const body = { tipo: "COMPRA", numero: "0001-00000001", fecha: "2026-01-01", terceroId: "t", importe: "150.00", productos: [" Semilla ", "Fertilizante"] };
+  assert.equal((await request("/remitos", "POST", body)).status, 201);
+  const data = (create.mock.calls[0].arguments[0] as any).data;
+  assert.equal(data.importe.toString(), "150");
+  assert.deepEqual(data.productos.create, [{ descripcion: "Semilla", posicion: 0 }, { descripcion: "Fertilizante", posicion: 1 }]);
+  assert.equal(audit.mock.callCount(), 1);
+  assert.equal((await request("/remitos", "POST", { ...body, productos: ["  "] })).status, 400);
+  const { productos: _productos, ...anterior } = body;
+  assert.equal((await request("/remitos", "POST", anterior)).status, 201);
+  assert.deepEqual((create.mock.calls[1].arguments[0] as any).data.productos.create, []);
+});
+
+test("permite completar o vaciar los productos de un remito anterior", async (t) => {
+  const update = t.mock.fn(async () => ({ id: "r", productos: [] }));
+  replace(t, prisma, "$transaction", async (fn: any) => fn({ remito: { update }, auditoria: { create: async () => ({}) } }));
+  assert.equal((await request("/remitos/r/productos", "PATCH", { productos: ["Maíz"] })).status, 200);
+  assert.deepEqual((update.mock.calls[0].arguments[0] as any).data.productos.create, [{ descripcion: "Maíz", posicion: 0 }]);
+  assert.equal((await request("/remitos/r/productos", "PATCH", { productos: [] })).status, 200);
+  assert.deepEqual((update.mock.calls[1].arguments[0] as any).data.productos, { deleteMany: {}, create: [] });
+});
+
+test("guarda o quita el destinatario sin modificar el estado del cheque", async (t) => {
+  const update = t.mock.fn(async () => ({ id: "c" }));
+  const audit = t.mock.fn(async () => ({}));
+  replace(t, prisma, "$transaction", async (fn: any) => fn({ cheque: { update }, auditoria: { create: audit } }));
+  assert.equal((await request("/cheques/c/destinatario", "PATCH", { destinatario: " Proveedor " })).status, 200);
+  assert.deepEqual((update.mock.calls[0].arguments[0] as any).data, { destinatario: "Proveedor" });
+  assert.equal((await request("/cheques/c/destinatario", "PATCH", { destinatario: null })).status, 200);
+  assert.equal((await request("/cheques/c/destinatario", "PATCH", { destinatario: " " })).status, 400);
+  assert.equal(audit.mock.callCount(), 2);
+});
+
+test("registra destinatario al crear un cheque sin alterar el estado predeterminado", async (t) => {
+  const create = t.mock.fn(async (args: any) => ({ id: "c", ...args.data }));
+  replace(t, prisma.cheque, "create", create);
+  replace(t, prisma.auditoria, "create", async () => ({}));
+  const body = { tipo: "TERCERO", numero: "1", banco: "A", importe: "15.00", fechaEmision: "2026-01-01", fechaPago: "2026-02-01", destinatario: " Proveedor " };
+  assert.equal((await request("/cheques", "POST", body)).status, 201);
+  const data = (create.mock.calls[0].arguments[0] as any).data;
+  assert.equal(data.destinatario, "Proveedor");
+  assert.equal(data.estado, "EN_CARTERA");
+});
 
 test("valida superficies y crea lote con siembra en una sola transacción", async (t) => {
   const create = t.mock.fn(async (args: unknown) => ({ id: "lote", args }));

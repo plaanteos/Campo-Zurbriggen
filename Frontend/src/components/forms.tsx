@@ -45,6 +45,7 @@ export function RemitoForm({ onDone, onClose, initial }: { onDone: () => void; o
   const [fecha, setFecha] = useState(initial ? initial.fecha ?? "" : hoy())
   const [terceroId, setTerceroId] = useState("")
   const [importe, setImporte] = useState(initial?.importe ?? "")
+  const [productos, setProductos] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
 
@@ -61,6 +62,7 @@ export function RemitoForm({ onDone, onClose, initial }: { onDone: () => void; o
         fecha,
         terceroId,
         importe: dec(limpiarMonto(importe)),
+        productos: productos.split("\n").map((p) => p.trim()).filter(Boolean),
       })
       onDone()
     } catch (err) {
@@ -120,6 +122,13 @@ export function RemitoForm({ onDone, onClose, initial }: { onDone: () => void; o
             />
           </label>
         </div>
+        <div className="form-grid">
+          <label className="full">
+            Productos (uno por línea, opcional)
+            <textarea value={productos} onChange={(e) => setProductos(e.target.value)} rows={3} />
+          </label>
+        </div>
+        <p className="hint">Este detalle es informativo y no modifica el stock ni el importe del remito.</p>
         {initial && (
           <label className="document-check">
             <input type="checkbox" required />
@@ -618,6 +627,7 @@ export function ChequeForm({ onDone, onClose }: { onDone: () => void; onClose: (
   const [fechaPago, setFechaPago] = useState(hoy())
   const [librador, setLibrador] = useState("")
   const [cuitLibrador, setCuitLibrador] = useState("")
+  const [destinatario, setDestinatario] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
 
@@ -635,6 +645,7 @@ export function ChequeForm({ onDone, onClose }: { onDone: () => void; onClose: (
         fechaPago,
         librador: librador || undefined,
         cuitLibrador: cuitLibrador || undefined,
+        destinatario: destinatario.trim() || undefined,
       })
       onDone()
     } catch (err) {
@@ -683,6 +694,10 @@ export function ChequeForm({ onDone, onClose }: { onDone: () => void; onClose: (
           <label>
             CUIT del librador
             <input value={cuitLibrador} onChange={(e) => setCuitLibrador(e.target.value)} />
+          </label>
+          <label className="full">
+            Destinatario (si fue entregado)
+            <input value={destinatario} onChange={(e) => setDestinatario(e.target.value)} maxLength={200} />
           </label>
         </div>
         <FormError error={error} />

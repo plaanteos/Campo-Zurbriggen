@@ -255,9 +255,20 @@ model Remito {
   estado    EstadoRemito    @default(PENDIENTE_FACTURA)
   facturas  FacturaRemito[]
   carga     CargaCosecha?
+  productos ProductoRemito[]
   createdAt DateTime        @default(now())
 
   @@unique([terceroId, numero])
+}
+
+model ProductoRemito {
+  id          String @id @default(cuid())
+  remitoId    String
+  remito      Remito @relation(fields: [remitoId], references: [id], onDelete: Cascade)
+  descripcion String
+  posicion    Int
+
+  @@index([remitoId])
 }
 
 // ============ Facturas y notas (comprobantes) ============
@@ -382,6 +393,7 @@ model Cheque {
   fechaPago    DateTime
   librador     String?
   cuitLibrador String?
+  destinatario String?
   estado       EstadoCheque
   pagoId       String?
   pago         Pago?        @relation(fields: [pagoId], references: [id])

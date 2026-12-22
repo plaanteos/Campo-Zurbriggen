@@ -394,6 +394,7 @@ model Cheque {
   librador     String?
   cuitLibrador String?
   destinatario String?
+  ingresoRegistrado Boolean?
   estado       EstadoCheque
   pagoId       String?
   pago         Pago?        @relation(fields: [pagoId], references: [id])

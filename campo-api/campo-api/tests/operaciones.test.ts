@@ -87,11 +87,27 @@ test("registra destinatario al crear un cheque sin alterar el estado predetermin
   const create = t.mock.fn(async (args: any) => ({ id: "c", ...args.data }));
   replace(t, prisma.cheque, "create", create);
   replace(t, prisma.auditoria, "create", async () => ({}));
-  const body = { tipo: "TERCERO", numero: "1", banco: "A", importe: "15.00", fechaEmision: "2026-01-01", fechaPago: "2026-02-01", destinatario: " Proveedor " };
+  const body = { tipo: "TERCERO", numero: "1", banco: "A", importe: "15.00", fechaEmision: "2026-01-01", fechaPago: "2026-02-01", destinatario: " Proveedor ", ingresoRegistrado: false };
   assert.equal((await request("/cheques", "POST", body)).status, 201);
   const data = (create.mock.calls[0].arguments[0] as any).data;
   assert.equal(data.destinatario, "Proveedor");
   assert.equal(data.estado, "EN_CARTERA");
+  assert.equal(data.ingresoRegistrado, false);
+});
+
+test("registra y revierte el ingreso sin cambiar el estado financiero", async (t) => {
+  const update = t.mock.fn(async (args: any) => ({ id: "c", ...args.data }));
+  const audit = t.mock.fn(async () => ({}));
+  replace(t, prisma, "$transaction", async (fn: any) => fn({ cheque: { update }, auditoria: { create: audit } }));
+  for (const ingresoRegistrado of [true, false, null]) {
+    assert.equal((await request("/cheques/c/ingreso", "PATCH", { ingresoRegistrado })).status, 200);
+  }
+  assert.deepEqual(update.mock.calls.map((c: any) => c.arguments[0].data), [
+    { ingresoRegistrado: true }, { ingresoRegistrado: false }, { ingresoRegistrado: null },
+  ]);
+  assert.equal((await request("/cheques/c/ingreso", "PATCH", { ingresoRegistrado: "false" })).status, 400);
+  assert.equal((await request("/cheques/c/ingreso", "PATCH", {})).status, 400);
+  assert.equal(audit.mock.callCount(), 3);
 });
 
 test("valida superficies y crea lote con siembra en una sola transacción", async (t) => {

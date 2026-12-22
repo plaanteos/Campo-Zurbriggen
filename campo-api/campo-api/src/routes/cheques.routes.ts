@@ -18,7 +18,20 @@ const chequeSchema = z.object({
   librador: z.string().optional(),
   cuitLibrador: z.string().optional(),
   destinatario: z.string().trim().min(1).max(200).optional(),
+  ingresoRegistrado: z.boolean().nullable().optional(),
   estado: z.enum(["EN_CARTERA", "DEPOSITADO", "COBRADO", "RECHAZADO", "ENTREGADO", "ANULADO"]).optional(),
+});
+
+router.patch("/:id/ingreso", async (req, res) => {
+  const { ingresoRegistrado } = z.object({ ingresoRegistrado: z.boolean().nullable() }).parse(req.body);
+  const cheque = await prisma.$transaction(async (tx) => {
+    const actualizado = await tx.cheque.update({ where: { id: req.params.id }, data: { ingresoRegistrado } });
+    await tx.auditoria.create({
+      data: { usuarioId: req.usuario!.id, accion: "EDITAR", entidad: "Cheque", entidadId: actualizado.id },
+    });
+    return actualizado;
+  });
+  res.json(cheque);
 });
 
 router.patch("/:id/destinatario", async (req, res) => {

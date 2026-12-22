@@ -17,7 +17,7 @@ Agrogestión reúne información operativa y financiera que suele estar dispersa
 
 - **Remitos y facturación:** registro de comprobantes, detalle informativo de productos y asociación de remitos pendientes a facturas.
 - **Pagos y cobranzas:** imputación de operaciones a facturas y seguimiento de saldos.
-- **Cheques y cuentas corrientes:** consulta de cartera, vencimientos, destinatarios y movimientos de clientes y proveedores; filtros por tipo, banco y mes.
+- **Cheques y cuentas corrientes:** consulta de cartera, vencimientos y destinatarios; filtros por tipo, banco y mes, con control manual de ingresos y pendientes identificados.
 - **Inicio e informes:** indicadores de pagos, cobranzas, saldos y vencimientos.
 
 ### Documentos y acceso

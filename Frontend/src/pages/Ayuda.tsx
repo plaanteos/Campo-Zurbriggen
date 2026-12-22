@@ -72,8 +72,14 @@ const temas: Tema[] = [
     id: "remitos",
     titulo: "Remitos",
     resumen: "Comprobantes de compra, entrega y traslado.",
-    pasos: ["Tocá «Nuevo remito».", "Completá tipo, número, fecha, proveedor o destino e importe."],
-    tips: ["Un remito queda pendiente de factura hasta que se lo incluye en una."],
+    pasos: [
+      "Tocá «Nuevo remito» y completá tipo, número, fecha, proveedor o destino e importe.",
+      "Agregá los productos, uno por línea. También podés completar o editar el detalle desde el listado.",
+    ],
+    tips: [
+      "El detalle de productos es informativo: no cambia el importe ni el stock.",
+      "Un remito queda pendiente de factura hasta que se lo incluye en una.",
+    ],
   },
   {
     id: "facturas",
@@ -111,7 +117,16 @@ const temas: Tema[] = [
     titulo: "Gestión de cheques",
     admin: true,
     resumen: "Cartera y vencimientos de cheques propios y de terceros.",
-    pasos: ["Tocá «Registrar cheque».", "Completá tipo, banco, número, importe y fechas de emisión y pago."],
+    pasos: [
+      "Tocá «Registrar cheque» y completá tipo, banco, número, importe, fechas y destinatario si corresponde.",
+      "Filtrá por tipo, banco y mes de pago. En «Control de ingreso», indicá si cada cheque está pendiente o ya ingresó.",
+      "Los ingresados se destacan en amarillo y dejan de sumar al pendiente del mes. Podés corregir la marca sin cambiar el estado financiero.",
+    ],
+    tips: [
+      "Los cheques anteriores y los creados desde pagos quedan sin confirmar hasta que indiques su situación; mientras haya importes sin confirmar, el pendiente está incompleto.",
+      "El pendiente excluye anulados y no es un saldo bancario. Los rechazados marcados como pendientes siguen incluidos.",
+      "El destinatario es informativo: editarlo no crea un pago ni cambia el estado del cheque.",
+    ],
   },
   {
     id: "cuentas",

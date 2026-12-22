@@ -628,6 +628,7 @@ export function ChequeForm({ onDone, onClose }: { onDone: () => void; onClose: (
   const [librador, setLibrador] = useState("")
   const [cuitLibrador, setCuitLibrador] = useState("")
   const [destinatario, setDestinatario] = useState("")
+  const [ingresoRegistrado, setIngresoRegistrado] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
 
@@ -646,6 +647,7 @@ export function ChequeForm({ onDone, onClose }: { onDone: () => void; onClose: (
         librador: librador || undefined,
         cuitLibrador: cuitLibrador || undefined,
         destinatario: destinatario.trim() || undefined,
+        ingresoRegistrado: ingresoRegistrado === "" ? null : ingresoRegistrado === "true",
       })
       onDone()
     } catch (err) {
@@ -698,6 +700,14 @@ export function ChequeForm({ onDone, onClose }: { onDone: () => void; onClose: (
           <label className="full">
             Destinatario (si fue entregado)
             <input value={destinatario} onChange={(e) => setDestinatario(e.target.value)} maxLength={200} />
+          </label>
+          <label className="full">
+            Control de ingreso
+            <select value={ingresoRegistrado} onChange={(e) => setIngresoRegistrado(e.target.value)}>
+              <option value="">Sin confirmar</option>
+              <option value="false">Pendiente de ingreso</option>
+              <option value="true">Ya ingresó</option>
+            </select>
           </label>
         </div>
         <FormError error={error} />

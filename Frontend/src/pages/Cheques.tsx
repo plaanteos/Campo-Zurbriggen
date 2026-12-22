@@ -13,7 +13,7 @@ import {
 } from "../components/ui"
 import { ChequeForm } from "../components/forms"
 import { ApiError, apiPatch } from "../lib/api"
-import { acumularCheques, filtrarCheques } from "../lib/cheques"
+import { acumularCheques, filtrarCheques, resumenIngreso } from "../lib/cheques"
 
 const TONO: Record<string, BadgeTone> = {
   EN_CARTERA: "warning",
@@ -46,6 +46,23 @@ export function Cheques() {
   const [mes, setMes] = useState("")
   const [editando, setEditando] = useState<string | null>(null)
   const [destinatario, setDestinatario] = useState("")
+
+  const cambiarIngreso = async (cheque: Cheque, ingresoRegistrado: boolean | null) => {
+    if (ingresoRegistrado === cheque.ingresoRegistrado) return
+    setActualizandoId(cheque.id)
+    setErrorAccion(null)
+    try {
+      await apiPatch(`/cheques/${cheque.id}/ingreso`, { ingresoRegistrado })
+      await reload()
+    } catch (error) {
+      setErrorAccion({
+        id: cheque.id,
+        mensaje: error instanceof ApiError ? error.message : "No se pudo guardar el ingreso. Verificá tu conexión.",
+      })
+    } finally {
+      setActualizandoId(null)
+    }
+  }
 
   const guardarDestinatario = async (cheque: Cheque) => {
     setActualizandoId(cheque.id)
@@ -93,6 +110,9 @@ export function Cheques() {
   )
   const filas = acumularCheques(cheques)
   const totalListado = filas.length ? filas[filas.length - 1].acumulado : 0
+  const resumenMes = useMemo(() => resumenIngreso(
+    filtrarCheques(data ?? [], { tipo, banco, mes, busqueda: "" }),
+  ), [data, tipo, banco, mes])
 
   const suma = (estado: string) =>
     cheques.filter((c) => c.estado === estado).reduce((acc, c) => acc + num(c.importe), 0)
@@ -164,6 +184,21 @@ export function Cheques() {
             <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
           </label>
         </div>
+        {data && !error && (mes ? (
+          <div className="cheques-control-mes" aria-live="polite">
+            <strong>Pendiente de ingreso identificado: {moneyCheque(resumenMes.pendiente)}</strong>
+            <p>
+              Mes {mes} · {tipo === "TODOS" ? "todos los tipos" : tipo === "PROPIO" ? "cheques propios" : "cheques de terceros"} · {banco || "todos los bancos"}.
+              No incluye anulados ni depende de la búsqueda. No es un saldo bancario.
+            </p>
+            {resumenMes.cantidadSinConfirmar > 0 && (
+              <p role="status">
+                Saldo incompleto: {resumenMes.cantidadSinConfirmar} cheque(s) por {moneyCheque(resumenMes.sinConfirmar)} sin confirmar.
+                Indicá si cada uno ingresó o sigue pendiente.
+              </p>
+            )}
+          </div>
+        ) : <p className="hint">Elegí un mes de pago para ver lo pendiente de ingreso.</p>)}
         <p className="hint">Listado: {cheques.length} cheques · {moneyCheque(totalListado)}. El acumulado suma todos los importes visibles, incluidos los anulados y rechazados; no representa un saldo bancario.</p>
         {loading && !data ? (
           <Loading />
@@ -183,6 +218,7 @@ export function Cheques() {
                   <th>VENCIMIENTO</th>
                   <th className="right">IMPORTE</th>
                   <th className="right">ACUMULADO LISTADO</th>
+                  <th>CONTROL DE INGRESO</th>
                   <th>ESTADO</th>
                   <th>ACCIONES</th>
                 </tr>
@@ -190,7 +226,7 @@ export function Cheques() {
               <tbody>
                 {filas.map(({ cheque: c, acumulado }) => (
                   <Fragment key={c.id}>
-                  <tr>
+                  <tr className={c.ingresoRegistrado === true ? "cheque-ingresado" : undefined}>
                     <td>
                       <strong>{c.numero}</strong>
                     </td>
@@ -210,6 +246,22 @@ export function Cheques() {
                     <td>{fecha(c.fechaPago)}</td>
                     <td className="right amount">{moneyCheque(c.importe)}</td>
                     <td className="right amount">{moneyCheque(acumulado)}</td>
+                    <td>
+                      <select
+                        className="selectlike"
+                        aria-label={`Control de ingreso del cheque ${c.numero} del banco ${c.banco}`}
+                        value={c.ingresoRegistrado === null ? "" : String(c.ingresoRegistrado)}
+                        disabled={actualizandoId !== null}
+                        onChange={(event) => {
+                          const valor = event.target.value
+                          void cambiarIngreso(c, valor === "" ? null : valor === "true")
+                        }}
+                      >
+                        <option value="">Sin confirmar</option>
+                        <option value="false">Pendiente</option>
+                        <option value="true">Ya ingresó</option>
+                      </select>
+                    </td>
                     <td>
                       <Badge tone={TONO[c.estado]}>{ETIQUETA_ESTADO_CHEQUE[c.estado]}</Badge>
                     </td>
@@ -232,7 +284,7 @@ export function Cheques() {
                     </td>
                   </tr>
                   {editando === c.id && (
-                    <tr><td colSpan={11}>
+                    <tr><td colSpan={12}>
                       <div className="form-grid"><label className="full">
                         Destinatario del cheque {c.numero}
                         <input value={destinatario} onChange={(e) => setDestinatario(e.target.value)} maxLength={200} disabled={actualizandoId !== null} />

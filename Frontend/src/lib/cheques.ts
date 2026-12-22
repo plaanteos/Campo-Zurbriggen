@@ -21,3 +21,19 @@ export function acumularCheques(cheques: Cheque[]) {
     return { cheque, acumulado: centavos / 100 }
   })
 }
+
+export function resumenIngreso(cheques: Cheque[]) {
+  let pendiente = 0
+  let sinConfirmar = 0
+  let cantidadSinConfirmar = 0
+  for (const cheque of cheques) {
+    if (cheque.estado === "ANULADO") continue
+    const centavos = Math.round(num(cheque.importe) * 100)
+    if (cheque.ingresoRegistrado === false) pendiente += centavos
+    if (cheque.ingresoRegistrado === null) {
+      sinConfirmar += centavos
+      cantidadSinConfirmar++
+    }
+  }
+  return { pendiente: pendiente / 100, sinConfirmar: sinConfirmar / 100, cantidadSinConfirmar }
+}

@@ -151,7 +151,10 @@ El número de operación se genera solo (**OP-** para pagos emitidos y **RC-** p
 Controla la cartera y los vencimientos de cheques propios y de terceros.
 
 - **Registrar cheque:** tipo, banco, número, importe, fechas de emisión y de pago, librador, CUIT y destinatario cuando corresponda.
-- Filtrá por tipo, banco o mes de pago; el listado muestra cantidad, importe total y acumulado de las filas visibles. Este acumulado incluye todos los estados y **no es el saldo de la cuenta bancaria**.
+- Filtrá por tipo, banco y mes de pago. En **Control de ingreso**, seleccioná **Pendiente** o **Ya ingresó**; los ingresados se destacan en amarillo. Podés corregir la marca sin cambiar el estado financiero.
+- Al elegir un mes se muestra lo **pendiente de ingreso identificado** para el banco y tipo seleccionados: suma los pendientes, excluye ingresados y anulados. Los rechazados siguen incluidos si están marcados como pendientes. El cálculo no depende de la búsqueda por texto y no es el saldo bancario.
+- Los cheques anteriores y los creados desde pagos quedan **sin confirmar** hasta que indiques si ingresaron. El sistema informa cantidad e importe sin confirmar: mientras existan, el saldo pendiente mostrado está incompleto. Al registrar un cheque también podés indicar su situación.
+- El acumulado de las filas visibles es una suma separada que incluye todos los estados; no es el pendiente del mes ni un saldo bancario.
 - Usá **Editar** junto al destinatario para registrar a quién se entregó un cheque. Es un dato informativo: no crea un pago ni cambia el estado. En un pago emitido se muestra el tercero del pago si no se cargó otro destinatario.
 - Estados: **en cartera**, **depositado**, **cobrado**, **rechazado**, **entregado** y **anulado**. Cambiá el estado por separado según corresponda.
 

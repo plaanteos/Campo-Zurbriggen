@@ -60,6 +60,7 @@ export interface Cheque {
   librador: string | null;
   cuitLibrador: string | null;
   destinatario: string | null;
+  ingresoRegistrado: boolean | null;
   estado: "EN_CARTERA" | "DEPOSITADO" | "COBRADO" | "RECHAZADO" | "ENTREGADO" | "ANULADO";
   pago?: { sentido: "EMITIDO" | "RECIBIDO"; tercero: { nombre: string } } | null;
 }
